@@ -1,3 +1,4 @@
+import { parCode } from './ciqual.js';
 // Exercices : id | nom | muscle | matériel | type | pas (kg) | figure | reps min | reps max | conseils
 // type : p = poids × reps, c = poids du corps (lest possible), t = temps en secondes
 const EX = `
@@ -80,157 +81,157 @@ export const MODELES = {
   'Corps entier': ['presse', 'machine-pec', 'tirage-vertical', 'souleve-roumain', 'elevations-laterales', 'planche'],
 };
 
-// Aliments : nom | kcal | protéines | glucides | lipides (pour 100 g) | portion en g | libellé de la portion
+// Aliments courants : nom | code Ciqual | valeurs d'étiquette si absent de Ciqual | portion en g | libellé de la portion
 const AL = `
-Poulet, blanc cuit|155|30|0|3.5|120|1 filet
-Poulet, cuisse cuite sans peau|180|25|0|8.5|100|1 cuisse
-Dinde, escalope cuite|140|30|0|1.8|120|1 escalope
-Bœuf haché 5 % cuit|155|26|0|5.5|100|1 steak
-Bœuf haché 15 % cuit|235|25|0|15|100|1 steak
-Steak de bœuf grillé|190|28|0|8|130|1 steak
-Porc, filet mignon cuit|155|28|0|4.5|120|1 portion
-Jambon blanc|115|20|1|3.5|40|1 tranche
-Jambon cru|230|27|0.5|13|20|1 tranche
-Lardons fumés|280|16|0.5|24|50|1 poignée
-Saucisse de Toulouse cuite|280|18|1|23|120|1 saucisse
-Merguez cuite|300|16|1.5|25|55|1 merguez
-Saucisson sec|420|26|2|34|10|1 tranche
-Saumon cuit|210|22|0|13.5|125|1 pavé
-Saumon fumé|185|22|0.5|10.5|35|1 tranche
-Cabillaud cuit|95|21|0|1|130|1 pavé
-Thon au naturel|110|26|0|0.8|100|1 boîte
-Sardines à l'huile égouttées|215|24|0|13|90|1 boîte
-Maquereau en conserve|230|18|1|17|100|1 boîte
-Crevettes cuites|95|21|0.3|0.9|80|1 portion
-Œuf entier|142|12.5|0.5|10|55|1 œuf
-Blanc d'œuf|48|10.5|0.8|0.1|33|1 blanc
-Omelette nature|175|12|0.6|14|120|2 œufs
-Tofu nature|140|14|2|8.5|100|1 portion
-Seitan|140|25|5|2|100|1 portion
-Riz blanc cuit|135|2.7|29|0.4|180|1 assiette
-Riz blanc cru|350|7.5|78|0.8|70|1 portion
-Riz complet cuit|125|2.8|25|1|180|1 assiette
-Riz basmati cuit|130|3|28|0.4|180|1 assiette
-Pâtes cuites|140|5|27|0.9|200|1 assiette
-Pâtes crues|355|12.5|71|1.5|90|1 portion
-Pâtes complètes cuites|135|5.5|25|1|200|1 assiette
-Semoule cuite|145|5|29|0.6|180|1 assiette
-Quinoa cuit|125|4.5|21|2|180|1 assiette
-Boulgour cuit|110|3.8|21|0.5|180|1 assiette
-Pommes de terre à l'eau|80|1.8|17|0.1|200|2 moyennes
-Patate douce cuite|80|1.7|17|0.2|200|1 moyenne
-Frites|290|3.8|36|14|150|1 portion
-Purée de pommes de terre|95|2|14|3.2|200|1 assiette
-Gnocchis cuits|160|4|34|0.6|200|1 assiette
-Lentilles cuites|115|9|16.5|0.5|180|1 assiette
-Pois chiches cuits|145|8.5|19|3|150|1 portion
-Haricots rouges cuits|115|8.5|15|0.6|150|1 portion
-Haricots blancs cuits|110|7.5|14|0.8|150|1 portion
-Pain blanc, baguette|280|9|56|1.4|60|1/4 de baguette
-Pain complet|245|9|43|2.5|40|1 tranche
-Pain de mie|275|8|49|4|28|1 tranche
-Wrap, tortilla de blé|305|8.5|50|7|62|1 tortilla
-Biscottes|390|11|74|5|9|1 biscotte
-Croissant|415|7.5|45|22|55|1 croissant
-Pain au chocolat|420|7|46|23|65|1 pain au chocolat
-Flocons d'avoine|370|13|59|7|50|1 bol
-Muesli|375|9.5|63|8|50|1 bol
-Céréales corn-flakes|375|7.5|83|1|35|1 bol
-Céréales chocolatées|385|7|78|4|35|1 bol
-Lait demi-écrémé|46|3.3|4.8|1.5|250|1 verre
-Lait entier|65|3.2|4.7|3.6|250|1 verre
-Boisson au soja nature|38|3.4|1.5|2|250|1 verre
-Boisson à l'avoine|46|0.8|7|1.4|250|1 verre
-Yaourt nature|55|4|5|1.5|125|1 pot
-Yaourt grec|115|4.5|4.5|9|125|1 pot
-Skyr nature|60|10.5|4|0.2|150|1 portion
-Fromage blanc 0 %|48|7.5|4|0.1|100|1 portion
-Fromage blanc 3 %|75|7.5|3.6|3|100|1 portion
-Petit-suisse|115|9|3.5|7|60|1 petit-suisse
-Emmental|380|28|0.3|29.5|30|1 portion
-Comté|415|27|0.5|34|30|1 portion
-Camembert|275|20|0.4|21.5|30|1 portion
-Mozzarella|255|18|1.5|19.5|60|1/2 boule
-Chèvre bûche|290|18|1.5|23.5|30|1 portion
-Feta|270|15.5|1.5|22|40|1 portion
-Parmesan|395|34|0.5|28|15|1 portion
-Fromage râpé|375|27|1|29|30|1 poignée
-Cottage cheese|100|12|3|4.5|100|1 portion
-Crème fraîche 30 %|295|2.3|2.8|30|30|1 cuillère à soupe
-Crème légère 15 %|165|2.7|4.5|15|30|1 cuillère à soupe
-Beurre|745|0.7|0.6|82|10|1 noisette
-Huile d'olive|900|0|0|100|10|1 cuillère à soupe
-Huile de colza|900|0|0|100|10|1 cuillère à soupe
-Mayonnaise|720|1.2|1.5|79|15|1 cuillère à soupe
-Ketchup|105|1.3|23|0.2|15|1 cuillère à soupe
-Moutarde|150|7|4|11|5|1 cuillère à café
-Sauce tomate cuisinée|60|1.5|7|2.5|100|1 portion
-Pesto|450|5|6|45|25|1 cuillère à soupe
-Sauce soja|65|8|7|0.1|10|1 cuillère à soupe
-Banane|90|1.1|20|0.3|120|1 banane
-Pomme|54|0.3|12|0.2|150|1 pomme
-Poire|55|0.4|12|0.2|150|1 poire
-Orange|47|0.9|9|0.2|150|1 orange
-Clémentine|48|0.8|10|0.2|70|1 clémentine
-Kiwi|60|1.1|11|0.6|80|1 kiwi
-Fraises|32|0.7|6|0.3|125|1 bol
-Myrtilles|57|0.7|11|0.3|100|1 poignée
-Raisin|70|0.7|16|0.3|100|1 petite grappe
-Mangue|65|0.6|14|0.3|150|1/2 mangue
-Ananas|52|0.5|11|0.2|120|1 tranche
-Pêche|42|0.9|8.5|0.2|130|1 pêche
-Dattes séchées|290|2.5|67|0.3|8|1 datte
-Raisins secs|305|3|70|0.8|25|1 poignée
-Compote sans sucre ajouté|52|0.3|11.5|0.2|100|1 gourde
-Tomate|19|0.9|2.8|0.2|120|1 tomate
-Carottes|38|0.7|6.8|0.2|100|1 carotte
-Courgette cuite|18|1.1|2|0.3|150|1 portion
-Brocoli cuit|30|2.8|2.5|0.5|150|1 portion
-Haricots verts cuits|30|1.9|4|0.3|150|1 portion
-Épinards cuits|25|3|1|0.5|150|1 portion
-Petits pois cuits|80|5.5|10|0.6|150|1 portion
-Champignons|23|2.5|1.5|0.4|100|1 portion
-Poivron|28|0.9|4.6|0.3|120|1 poivron
-Concombre|13|0.6|2|0.1|100|1 portion
-Salade verte|15|1.2|1.5|0.2|50|1 bol
-Oignon|40|1.1|7.5|0.2|80|1 oignon
-Maïs doux|100|3|17|1.7|70|1 petite boîte
-Avocat|190|1.7|1.8|19|80|1/2 avocat
-Olives vertes|150|1.2|1|15.5|20|5 olives
-Amandes|620|21|7.5|53|25|1 poignée
-Noix|690|15|7|66|25|1 poignée
-Noix de cajou|600|18|26|47|25|1 poignée
-Cacahuètes grillées|610|26|13|50|25|1 poignée
-Beurre de cacahuète|620|26|14|50|15|1 cuillère à soupe
-Graines de chia|460|19|5|31|10|1 cuillère à soupe
-Whey (protéine en poudre)|390|78|7|6|30|1 dose
-Caséine en poudre|370|80|5|2|30|1 dose
-Barre protéinée|360|33|33|11|50|1 barre
-Miel|325|0.4|81|0|10|1 cuillère à café
-Confiture|250|0.4|60|0.1|15|1 cuillère à café
-Sucre|400|0|100|0|5|1 morceau
-Pâte à tartiner|540|6|57|31|15|1 cuillère à soupe
-Chocolat noir 70 %|570|8.5|34|43|10|1 carré
-Chocolat au lait|545|7.5|57|31|10|1 carré
-Biscuits petit-beurre|440|7.5|74|12|8|1 biscuit
-Cookie|490|5.5|62|24|40|1 cookie
-Glace vanille|200|3.5|23|10.5|60|1 boule
-Chips|540|6|51|34|30|1 petit sachet
-Pizza margherita|235|10|30|8|400|1 pizza
-Quiche lorraine|300|10|21|19.5|150|1 part
-Lasagnes bolognaise|140|7.5|12|6.5|300|1 assiette
-Burger bœuf fromage|255|13|25|11.5|200|1 burger
-Kebab en pain|215|12|20|9.5|350|1 kebab
-Sushi saumon|165|7|25|3.5|35|1 pièce
-Houmous|300|7|12|23|40|1 portion
-Taboulé|165|4|22|6.5|150|1 portion
-Soupe de légumes|35|0.9|5|1.2|250|1 bol
-Jus d'orange|44|0.7|9.5|0.1|200|1 verre
-Soda cola|42|0|10.5|0|330|1 canette
-Bière blonde 5 %|43|0.4|3.3|0|250|1 demi
-Vin rouge|83|0.1|0.3|0|125|1 verre
-Café noir|2|0.2|0.2|0|150|1 tasse`;
-export const ALIMENTS = AL.trim().split('\n').map((l) => {
-  const [nom, k, p, g, l2, portion, lib] = l.split('|');
-  return { id: 'b:' + nom, nom, k: +k, p: +p, g: +g, l: +l2, portion: +portion, lib };
+Poulet, blanc cuit|36018||120|1 filet
+Poulet, cuisse cuite sans peau|36006||100|1 cuisse
+Dinde, escalope cuite|36306||120|1 escalope
+Bœuf haché 5 % cuit|6251||100|1 steak
+Bœuf haché 15 % cuit|6255||100|1 steak
+Steak de bœuf grillé|6110||130|1 steak
+Porc, filet mignon cuit|28203||120|1 portion
+Jambon blanc|28900||40|1 tranche
+Jambon cru|28800||20|1 tranche
+Lardons fumés|28720||50|1 poignée
+Saucisse de Toulouse cuite|30011||120|1 saucisse
+Merguez cuite|30155||55|1 merguez
+Saucisson sec|30300||10|1 tranche
+Saumon cuit|26230||125|1 pavé
+Saumon fumé|26037||35|1 tranche
+Cabillaud cuit|25997||130|1 pavé
+Thon au naturel|26039||100|1 boîte
+Sardines à l'huile égouttées|26034||90|1 boîte
+Maquereau en conserve|26123||100|1 boîte
+Crevettes cuites|10007||80|1 portion
+Œuf entier|22000||55|1 œuf
+Blanc d'œuf|22001||33|1 blanc
+Omelette nature|22500||120|2 œufs
+Tofu nature|20904||100|1 portion
+Seitan|25598||100|1 portion
+Riz blanc cuit|9104||180|1 assiette
+Riz blanc cru|9100||70|1 portion
+Riz complet cuit|9103||180|1 assiette
+Riz basmati cuit|9125||180|1 assiette
+Pâtes cuites|9811||200|1 assiette
+Pâtes crues|9810||90|1 portion
+Pâtes complètes cuites|9871||200|1 assiette
+Semoule cuite|9683||180|1 assiette
+Quinoa cuit|9341||180|1 assiette
+Boulgour cuit|9691||180|1 assiette
+Pommes de terre à l'eau|4003||200|2 moyennes
+Patate douce cuite|4102||200|1 moyenne
+Frites|4032||150|1 portion
+Purée de pommes de terre|4047||200|1 assiette
+Gnocchis cuits|25510||200|1 assiette
+Lentilles cuites|20360||180|1 assiette
+Pois chiches cuits|20532||150|1 portion
+Haricots rouges cuits|20524||150|1 portion
+Haricots blancs cuits|20511||150|1 portion
+Pain blanc, baguette|7001||60|1/4 de baguette
+Pain complet|7110||40|1 tranche
+Pain de mie|7200||28|1 tranche
+Wrap, tortilla de blé|7815||62|1 tortilla
+Biscottes|7300||9|1 biscotte
+Croissant|7615||55|1 croissant
+Pain au chocolat|7730||65|1 pain au chocolat
+Flocons d'avoine|32140||50|1 bol
+Muesli|32004||50|1 bol
+Céréales corn-flakes|32005||35|1 bol
+Céréales chocolatées|32109||35|1 bol
+Lait demi-écrémé|19041||250|1 verre
+Lait entier|19023||250|1 verre
+Boisson au soja nature|18900||250|1 verre
+Boisson à l'avoine|18899||250|1 verre
+Yaourt nature|19593||125|1 pot
+Yaourt grec|19860||125|1 pot
+Skyr nature||60/10.5/4/0.2|150|1 portion
+Fromage blanc 0 %|19644||100|1 portion
+Fromage blanc 3 %|19646||100|1 portion
+Petit-suisse|19666||60|1 petit-suisse
+Emmental|12115||30|1 portion
+Comté|12110||30|1 portion
+Camembert|12007||30|1 portion
+Mozzarella|19590||60|1/2 boule
+Chèvre bûche|12812||30|1 portion
+Feta|12066||40|1 portion
+Parmesan|12120||15|1 portion
+Fromage râpé|12118||30|1 poignée
+Cottage cheese||100/12/3/4.5|100|1 portion
+Crème fraîche 30 %|19417||30|1 cuillère à soupe
+Crème légère 15 %|19430||30|1 cuillère à soupe
+Beurre|16400||10|1 noisette
+Huile d'olive|17270||10|1 cuillère à soupe
+Huile de colza|17130||10|1 cuillère à soupe
+Mayonnaise|11054||15|1 cuillère à soupe
+Ketchup|11008||15|1 cuillère à soupe
+Moutarde|11013||5|1 cuillère à café
+Sauce tomate cuisinée|11107||100|1 portion
+Pesto|11179||25|1 cuillère à soupe
+Sauce soja|11104||10|1 cuillère à soupe
+Banane|13005||120|1 banane
+Pomme|13039||150|1 pomme
+Poire|13037||150|1 poire
+Orange|13034||150|1 orange
+Clémentine|13024||70|1 clémentine
+Kiwi|13021||80|1 kiwi
+Fraises|13014||125|1 bol
+Myrtilles|13028||100|1 poignée
+Raisin|13045||100|1 petite grappe
+Mangue|13025||150|1/2 mangue
+Ananas|13002||120|1 tranche
+Pêche|13043||130|1 pêche
+Dattes séchées|13011||8|1 datte
+Raisins secs|13046||25|1 poignée
+Compote sans sucre ajouté|13151||100|1 gourde
+Tomate|20276||120|1 tomate
+Carottes|20009||100|1 carotte
+Courgette cuite|20021||150|1 portion
+Brocoli cuit|20351||150|1 portion
+Haricots verts cuits|20030||150|1 portion
+Épinards cuits|20027||150|1 portion
+Petits pois cuits|20037||150|1 portion
+Champignons|20056||100|1 portion
+Poivron|20087||120|1 poivron
+Concombre|20019||100|1 portion
+Salade verte|20031||50|1 bol
+Oignon|20034||80|1 oignon
+Maïs doux|20066||70|1 petite boîte
+Avocat|13004||80|1/2 avocat
+Olives vertes|13033||20|5 olives
+Amandes|15000||25|1 poignée
+Noix|15005||25|1 poignée
+Noix de cajou|15019||25|1 poignée
+Cacahuètes grillées|15002||25|1 poignée
+Beurre de cacahuète|15202||15|1 cuillère à soupe
+Graines de chia|15047||10|1 cuillère à soupe
+Whey (protéine en poudre)||390/78/7/6|30|1 dose
+Caséine en poudre||370/80/5/2|30|1 dose
+Barre protéinée||360/33/33/11|50|1 barre
+Miel|31008||10|1 cuillère à café
+Confiture|30990||15|1 cuillère à café
+Sucre|31016||5|1 morceau
+Pâte à tartiner|31032||15|1 cuillère à soupe
+Chocolat noir 70 %|31074||10|1 carré
+Chocolat au lait|31004||10|1 carré
+Biscuits petit-beurre|24015||8|1 biscuit
+Cookie|24684||40|1 cookie
+Glace vanille|39515||60|1 boule
+Chips|4004||30|1 petit sachet
+Pizza margherita|25404||400|1 pizza
+Quiche lorraine|25405||150|1 part
+Lasagnes bolognaise|25081||300|1 assiette
+Burger bœuf fromage|25413||200|1 burger
+Kebab en pain|25428||350|1 kebab
+Sushi saumon|25456||35|1 pièce
+Houmous|25621||40|1 portion
+Taboulé|25608||150|1 portion
+Soupe de légumes|25963||250|1 bol
+Jus d'orange|2070||200|1 verre
+Soda cola|18018||330|1 canette
+Bière blonde 5 %|5001||250|1 demi
+Vin rouge|5214||125|1 verre
+Café noir|18004||150|1 tasse`;
+export const ALIMENTS = AL.trim().split('\n').map((x) => {
+  const [nom, code, val, portion, lib] = x.split('|'), c = parCode[code], [k, p, g, l] = c ? [c.k, c.p, c.g, c.l] : val.split('/').map(Number);
+  return { id: 'b:' + nom, nom, k, p, g, l, portion: +portion, lib, src: c ? 'ciqual' : 'etiquette' };
 });

@@ -33,7 +33,11 @@ Si une donnée manque : roue dentée > COROS > « Voir les réponses de COROS »
 
 Planning > « Créer des rappels sur l'iPhone ». Règle les heures, crée le calendrier, enregistre-le dans Fichiers, puis ouvre-le et ajoute les événements dans un calendrier à part nommé « Fonte ». Si ta semaine change, supprime ce calendrier et recommence.
 
-## 5. Sauvegarder
+## 5. Afficher tes gardes de pompier
+
+Planning > Calendrier pompier. Crée une seule fois le raccourci décrit dans l'app, lance-le, puis touche « Coller mes gardes ». Recommence quand ton planning de gardes change. Tu peux aussi importer un fichier .ics ou ajouter une garde à la main.
+
+## 6. Sauvegarder
 
 Réglages > Exporter, puis enregistre le fichier dans iCloud Drive. Supprimer l'icône de l'app efface les données : exporte avant.
 
@@ -45,11 +49,15 @@ Réglages > Exporter, puis enregistre le fichier dans iCloud Drive. Supprimer l'
 | `data.js` | Exercices, exemples de séances, aliments de base |
 | `fiches.js` | Noms anglais, fiches et carte des muscles |
 | `figures.js` | Schémas animés |
+| `programmes.js` | Programmes de musculation et de course |
+| `recettes.js` | Recettes |
+| `ciqual.js` | Table officielle des aliments (Anses, Ciqual 2025) |
+| `gardes.js` | Lecture du calendrier pompier |
 | `coros.js` | Connexion et lecture COROS |
 | `import.js` | Lecture des fichiers .fit, .tcx et .gpx |
 | `style.css` | Apparence |
 | `sw.js` | Mode hors ligne |
 
-Après chaque modification, change `VERSION` dans `sw.js` (`fonte-4` devient `fonte-5`), sinon l'iPhone garde l'ancienne version. À l'ouverture suivante, l'app télécharge la mise à jour et se recharge seule.
+Après chaque modification, change `VERSION` dans `sw.js` (`fonte-5` devient `fonte-6`), sinon l'iPhone garde l'ancienne version. À l'ouverture suivante, l'app télécharge la mise à jour et se recharge seule.
 
-Composants tiers : zxing-wasm (MIT), police Archivo (SIL OFL), données produits Open Food Facts (ODbL).
+Composants tiers : zxing-wasm (MIT), police Archivo (SIL OFL), données produits Open Food Facts (ODbL), aliments : Anses, 2025, table de composition nutritionnelle Ciqual.

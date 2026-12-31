@@ -83,5 +83,7 @@ const ARRIERE = {
   trap: 'M0 34l5 2v5l14 5-9 6-10 22z', dp: 'M20 46c9 1 14 6 14 14-6 0-11-4-15-8z', dl: 'M33 53c3 5 4 11 4 17-4-2-4-8-4-12z', tri: 'M27 64c6 1 9 8 10 19-4 3-8 1-10-4-1-5-1-10 0-15z', ab: 'M31 87l7-1c3 7 5 16 5 24h-4c-4-7-7-15-8-23z', dos: 'M3 72l9-18c5 2 10 4 13 9-1 13-5 25-14 31-4-6-7-14-8-22z',
   lomb: 'M1 78c2 8 4 14 8 19l-1 6-7 3z', fes: 'M1 108c8-5 16-5 23 0 4 10 0 18-9 20-7 1-12-1-14-5z', mfes: 'M11 101l11-3 4 11c-5-4-10-5-15-4z', isch: 'M5 130c8 3 16 1 23-4 1 12 0 22-2 32-5 5-13 5-17 0-2-9-4-18-4-28z', mol: 'M8 165c6-3 12-3 17 0 4 9 3 19 0 27-5 5-10 5-14 0-3-9-4-18-3-27z',
 };
-const cote = (zones, x, p, s) => { const m = (k) => (p.includes(k) ? 'mu1' : s.includes(k) ? 'mu2' : 'mu0'); const g = `<path class="mucorps" d="${CORPS}"/>` + Object.entries(zones).map(([k, d]) => `<path class="${m(k)}" d="${d}"/>`).join(''); return `<g transform="translate(${x} 0)">${g}<g transform="scale(-1 1)">${g}</g></g>`; };
-export const carte = (p, s) => `<svg class="carte-mu" viewBox="0 0 220 232" role="img" aria-label="Muscles travaillés, de face et de dos">${cote(AVANT, 58, p, s)}${cote(ARRIERE, 162, p, s)}<text x="58" y="229" text-anchor="middle">Face</text><text x="162" y="229" text-anchor="middle">Dos</text></svg>`;
+const cote = (zones, x, m) => { const g = `<path class="mucorps" d="${CORPS}"/>` + Object.entries(zones).map(([k, d]) => `<path class="${m(k)}" d="${d}"/>`).join(''); return `<g transform="translate(${x} 0)">${g}<g transform="scale(-1 1)">${g}</g></g>`; };
+const dessin = (m) => `<svg class="carte-mu" viewBox="0 0 220 232" role="img" aria-label="Muscles travaillés, de face et de dos">${cote(AVANT, 58, m)}${cote(ARRIERE, 162, m)}<text x="58" y="229" text-anchor="middle">Face</text><text x="162" y="229" text-anchor="middle">Dos</text></svg>`;
+export const carte = (p, s) => dessin((k) => (p.includes(k) ? 'mu1' : s.includes(k) ? 'mu2' : 'mu0'));
+export const carteNiveaux = (niv) => dessin((k) => 'pn n' + niv(k));

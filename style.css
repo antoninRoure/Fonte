@@ -88,6 +88,16 @@ dialog.plein .dtete{padding-top:calc(env(safe-area-inset-top) + 8px)}
 /* montre */
 [hidden]{display:none!important}
 .montre{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--trait);border-radius:14px;overflow:hidden}.montre div{background:var(--carte);padding:12px 14px;min-height:78px}.montre span{display:block}.montre b{font-size:24px;font-weight:800;font-stretch:112%;letter-spacing:-.01em}.montre small{font-size:15px;font-weight:650}
+/* programmes, gardes, muscles */
+.choix{display:grid;gap:10px;margin-top:16px}.choix button{display:flex;align-items:center;gap:12px;text-align:left;background:var(--carte);border:2px solid var(--carte);border-radius:14px;padding:14px 16px;min-height:60px}.choix button[aria-pressed=true]{border-color:var(--bleu)}.choix svg.i{color:var(--bleu)}
+.cartes{display:flex;gap:10px;overflow-x:auto;margin:10px -18px 0;padding:2px 18px 6px;scrollbar-width:none;scroll-snap-type:x proximity}.cartes::-webkit-scrollbar{display:none}.cartes button{flex:0 0 148px;text-align:left;background:var(--carte);border:2.5px solid var(--carte);border-radius:14px;padding:8px 10px 12px;scroll-snap-align:center;display:flex;flex-direction:column;gap:2px;line-height:1.2}.cartes button[aria-pressed=true]{border-color:var(--bleu)}.cartes .fig{border-radius:8px}
+.garde{display:flex;gap:12px;align-items:flex-start;background:var(--carte);border:2px solid var(--rouge)}.garde svg{color:var(--rouge);margin-top:1px}.gtxt{color:var(--rouge)}.gtxt svg.i{width:17px;height:17px}
+.bilan{width:100%;text-align:left}a{color:var(--bleu)}a.lien{text-decoration:none}
+.semaine .gd,.mois .gd{box-shadow:inset 0 -4px 0 var(--rouge)}.mois .gs{box-shadow:inset 0 -4px 0 var(--rose)}.tgd{width:17px;height:5px;background:var(--rouge);border-radius:2px}
+.jauge u{position:absolute;top:0;bottom:0;width:2px;background:var(--encre)}
+.pn{--n0:#C3CCD3;--n1:#A9C3EE;--n2:#6E97DD;--n3:#1F4FA3;--n4:#102C61}:root[data-theme=sombre] .pn{--n0:#44525F;--n1:#34507E;--n2:#4C78C4;--n3:#7FA8F2;--n4:#C6DAFF}
+i.pn{width:15px;height:15px;border-radius:4px}.n0{fill:var(--n0);background:var(--n0)}.n1{fill:var(--n1);background:var(--n1)}.n2{fill:var(--n2);background:var(--n2)}.n3{fill:var(--n3);background:var(--n3)}.n4{fill:var(--n4);background:var(--n4)}
+nav button{font-size:11.5px}
 /* mois */
 .mois{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px;text-align:center}
 .mois button{background:var(--carte);border-radius:10px;min-height:62px;padding:7px 2px;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:15px;font-weight:600}
