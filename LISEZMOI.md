@@ -27,7 +27,11 @@ Le dépôt public contient seulement le code. Tes séances, repas et pesées res
 
 Une activité déjà importée est ignorée. Si une course était prévue ce jour-là, elle est cochée.
 
-## 4. Sauvegarder
+## 4. Recevoir des rappels
+
+Planning > « Créer des rappels sur l'iPhone ». Règle les heures, crée le calendrier, enregistre-le dans Fichiers, puis ouvre-le et ajoute les événements dans un calendrier à part nommé « Fonte ». Si ta semaine change, supprime ce calendrier et recommence.
+
+## 5. Sauvegarder
 
 Réglages > Exporter, puis enregistre le fichier dans iCloud Drive. Supprimer l'icône de l'app efface les données : exporte avant.
 
@@ -37,11 +41,12 @@ Réglages > Exporter, puis enregistre le fichier dans iCloud Drive. Supprimer l'
 |---|---|
 | `app.js` | Écrans, conseils de charge, enregistrement |
 | `data.js` | Exercices, exemples de séances, aliments de base |
+| `fiches.js` | Noms anglais, fiches et carte des muscles |
 | `figures.js` | Schémas animés |
 | `import.js` | Lecture des fichiers .fit, .tcx et .gpx |
 | `style.css` | Apparence |
 | `sw.js` | Mode hors ligne |
 
-Après chaque modification, change `VERSION` dans `sw.js` (`fonte-1` devient `fonte-2`), sinon l'iPhone garde l'ancienne version. Ferme puis rouvre l'app deux fois pour voir la mise à jour.
+Après chaque modification, change `VERSION` dans `sw.js` (`fonte-2` devient `fonte-3`), sinon l'iPhone garde l'ancienne version. À l'ouverture suivante, l'app télécharge la mise à jour et se recharge seule.
 
 Composants tiers : zxing-wasm (MIT), police Archivo (SIL OFL), données produits Open Food Facts (ODbL).

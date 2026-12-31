@@ -1,6 +1,6 @@
 @font-face{font-family:Archivo;src:url(archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
-:root{--fond:#E9EDEF;--carte:#FFF;--encre:#16202B;--doux:#55636F;--trait:#CDD5DA;--creux:#DDE3E7;--bleu:#1F4FA3;--surbleu:#FFF;--rouge:#C8322B;--jaune:#E9B200;--vert:#1E7F4F;--blanc:#F7F8F9;--gris:#7B8894;color-scheme:light}
-:root[data-theme=sombre]{--fond:#17212B;--carte:#212D39;--encre:#EDF1F4;--doux:#A5B2BD;--trait:#3A4855;--creux:#2C3945;--bleu:#7FA8F2;--surbleu:#101A24;--rouge:#EB6A61;--jaune:#EFC02E;--vert:#4DB583;--blanc:#F7F8F9;--gris:#93A1AD;color-scheme:dark}
+:root{--fond:#E9EDEF;--carte:#FFF;--encre:#16202B;--doux:#55636F;--trait:#CDD5DA;--creux:#DDE3E7;--bleu:#1F4FA3;--surbleu:#FFF;--rouge:#C8322B;--jaune:#E9B200;--vert:#1E7F4F;--blanc:#F7F8F9;--gris:#7B8894;--rose:#E9A29D;--mu:#B4BFC7;color-scheme:light}
+:root[data-theme=sombre]{--fond:#17212B;--carte:#212D39;--encre:#EDF1F4;--doux:#A5B2BD;--trait:#3A4855;--creux:#2C3945;--bleu:#7FA8F2;--surbleu:#101A24;--rouge:#EB6A61;--jaune:#EFC02E;--vert:#4DB583;--blanc:#F7F8F9;--gris:#93A1AD;--rose:#8E4A4B;--mu:#4C5B69;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--fond);color:var(--encre);font:400 16px/1.45 Archivo,system-ui,sans-serif;-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
 main{max-width:620px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 18px calc(env(safe-area-inset-bottom) + 96px)}
@@ -78,6 +78,17 @@ dialog.plein .dtete{padding-top:calc(env(safe-area-inset-top) + 8px)}
 /* schémas */
 .fig{display:block;width:100%;background:var(--carte);border-radius:14px}.vig{width:58px;height:48px;border-radius:8px;flex:none;background:var(--fond)}
 .fg-corps{fill:none;stroke:var(--encre);stroke-width:6;stroke-linecap:round;stroke-linejoin:round}.fg-loin{opacity:.35}.fg-bras{stroke:var(--bleu);stroke-width:5}.fg-dos{stroke-width:9}.fg-tete{fill:var(--encre)}.fg-tronc{fill:var(--encre);stroke:var(--encre);stroke-width:5;stroke-linejoin:round}.fg-charge{fill:var(--rouge)}.fg-axe{fill:var(--carte)}.fg-mat{fill:var(--trait)}.fg-pied{stroke:var(--trait);stroke-width:3;fill:none}.fg-cable{stroke:var(--gris);stroke-width:1.5;fill:none}.fg-poulie{fill:var(--gris)}.fg-barre{stroke:var(--gris);stroke-width:4;stroke-linecap:round;fill:none}.fg-sol{stroke:var(--trait);stroke-width:2}
+/* fiche */
+.nomex{text-align:left;min-height:28px;text-decoration:underline;text-decoration-color:var(--trait);text-underline-offset:4px}
+.carte-mu{max-width:330px;margin:0 auto}.mucorps{fill:var(--trait)}.mu0{fill:var(--mu)}.mu1{fill:var(--rouge)}.mu2{fill:var(--rose)}
+.muliste{margin-top:12px;font-size:15px}.muliste h3{display:flex;align-items:center;gap:8px}.muliste i{width:14px;height:14px;border-radius:4px}.muliste ul{list-style:none;margin:6px 0 0;padding:0}.muliste li{padding:3px 0;line-height:1.25}.muliste li span{display:block;font-size:14px}
+.etp{padding-left:22px;margin:10px 0}.etp li{margin:7px 0}
+/* mois */
+.mois{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px;text-align:center}
+.mois button{background:var(--carte);border-radius:10px;min-height:62px;padding:7px 2px;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:15px;font-weight:600}
+.mois .auj{outline:2.5px solid var(--bleu);outline-offset:-2.5px;color:var(--bleu)}
+.mois .pl{display:flex;flex-wrap:wrap;gap:2px;justify-content:center}.mois .disque,.disque.mini{width:17px;height:17px}.mois .disque.prevu,.disque.mini.prevu{border-width:3px}.disque.rate{opacity:.35}
+.legende{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px}.legende span{display:inline-flex;align-items:center;gap:6px}.legende .disque{display:inline-grid}
 /* repas */
 .jauge{height:12px;border-radius:6px;background:var(--creux);overflow:hidden}.jauge i{display:block;height:100%;border-radius:6px;background:var(--c,var(--bleu))}
 .macro{display:grid;grid-template-columns:82px 1fr 92px;gap:12px;align-items:center;margin-top:12px;font-size:15px}.macro .num{text-align:right}.macro b{font-weight:700}

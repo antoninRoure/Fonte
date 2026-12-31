@@ -1,4 +1,5 @@
 import { EXERCICES, MUSCLES, MATERIEL, MODELES, ALIMENTS } from './data.js';
+import { FICHES, MUSC, GROUPE, carte } from './fiches.js';
 import { figure, FIG_NOMS, lanceAnimations } from './figures.js';
 import { lisActivite } from './import.js';
 
@@ -30,7 +31,7 @@ let minuteurToast;
 const toast = (t) => { const e = $('#toast'); const d = [...document.querySelectorAll('dialog[open]')].pop(); (d || document.body).append(e); e.textContent = t; requestAnimationFrame(() => e.classList.add('on')); clearTimeout(minuteurToast); minuteurToast = setTimeout(() => e.classList.remove('on'), 2600); };
 
 /* ---------- Données ---------- */
-const VIDE = { v: 1, exos: {}, seances: [], semaine: { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] }, exceptions: {}, journal: [], activites: [], encours: null, poids: [], repas: {}, aliments: [], recents: [], profil: {}, objectif: null, regl: { barre: 20, disques: [25, 20, 15, 10, 5, 2.5, 1.25], theme: 'auto', sauvegarde: null } };
+const VIDE = { v: 1, exos: {}, seances: [], semaine: { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] }, exceptions: {}, journal: [], activites: [], encours: null, poids: [], depuis: null, rappels: { h: {}, avant: '30', repas: '', pesee: '', sauv: true }, repas: {}, aliments: [], recents: [], profil: {}, objectif: null, regl: { barre: 20, disques: [25, 20, 15, 10, 5, 2.5, 1.25], theme: 'auto', sauvegarde: null } };
 let S = structuredClone(VIDE);
 const bdd = new Promise((ok, ko) => { const r = indexedDB.open('fonte', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
 const lit = async () => { const d = await bdd; return new Promise((ok, ko) => { const r = d.transaction('kv').objectStore('kv').get('etat'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }); };
@@ -41,8 +42,16 @@ addEventListener('pagehide', () => attente && ecrit());
 document.addEventListener('visibilitychange', () => document.hidden && attente && ecrit());
 
 const COUL = { rouge: 'Rouge', bleu: 'Bleu', jaune: 'Jaune', vert: 'Vert', gris: 'Gris', encre: 'Noir' };
-const exo = (id) => S.exos[id] || EXERCICES[id] || { id, nom: 'Exercice supprimé', muscle: '', mat: '', type: 'p', pas: 2.5, min: 8, max: 12, conseils: [] };
-const tousExos = () => Object.values({ ...EXERCICES, ...S.exos }).filter((e) => !e.masque).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+for (const k in EXERCICES) EXERCICES[k].en = FICHES[k]?.en || '';
+const exo = (id) => {
+  const b = EXERCICES[id], m = S.exos[id];
+  if (m) return { ...b, ...m, en: m.en ?? (b && b.nom === m.nom ? b.en : '') };
+  return b || inconnu(id);
+};
+const nx = (e) => (S.regl.langue === 'fr' ? e.nom : e.en || e.nom); // nom affiché
+const nx2 = (e) => (e.en && e.en !== e.nom ? (S.regl.langue === 'fr' ? e.en : e.nom) : ''); // l'autre langue
+const inconnu = (id) => ({ id, nom: 'Exercice supprimé', muscle: '', mat: '', type: 'p', pas: 2.5, min: 8, max: 12, conseils: [] });
+const tousExos = () => Object.keys({ ...EXERCICES, ...S.exos }).map(exo).filter((e) => !e.masque).sort((a, b) => nx(a).localeCompare(nx(b), 'fr'));
 const seance = (id) => S.seances.find((s) => s.id === id);
 const prevues = (date) => (S.exceptions[date] || S.semaine[numJour(date)] || []).map(seance).filter(Boolean);
 const TYPES = { muscu: 'Musculation', course: 'Course à pied', crossfit: 'CrossFit', autre: 'Autre' };
@@ -119,8 +128,8 @@ const rafraichit = () => { if (pile.length) dessineF(pile.at(-1)); else rend(); 
 const confirme = (titre, texte, bouton, fn) => { ouvre(titre, `<p>${esc(texte)}</p>`, { pied: `<button class="btn sec" data-a="ferme">Annuler</button><button class="btn" data-a="confirme">${esc(bouton)}</button>`, ok: fn }); };
 
 /* ---------- Écrans ---------- */
-const V = { tab: 'jour', date: auj(), repas: auj(), vue: 'muscu', exo: null, mesure: 'charge' };
-const ONG = { jour: ['Séance', 'jour'], semaine: ['Semaine', 'semaine'], repas: ['Repas', 'repas'], progres: ['Progrès', 'progres'] };
+const V = { tab: 'jour', date: auj(), repas: auj(), vue: 'muscu', exo: null, mesure: 'charge', sem: 'type', mois: auj().slice(0, 7) };
+const ONG = { jour: ['Séance', 'jour'], semaine: ['Planning', 'semaine'], repas: ['Repas', 'repas'], progres: ['Progrès', 'progres'] };
 function theme() { const t = S.regl.theme, n = t === 'auto' ? matchMedia('(prefers-color-scheme: dark)').matches : t === 'sombre'; document.documentElement.dataset.theme = n ? 'sombre' : 'clair'; }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 function rend() {
@@ -139,8 +148,8 @@ function vJour() {
   const p = prevues(V.date);
   const cartes = p.map((s) => {
     const f = faite(V.date, s), enc = S.encours?.sid === s.id && S.encours.date === V.date;
-    const contenu = f?.exos ? `<ul>${f.exos.map((x) => { const e = exo(x.exo), w = maxi(x.sets, (q) => q.w); return `<li><span class="pousse">${esc(e.nom)}</span><b class="num">${x.sets.length} × ${e.type === 't' ? duree(maxi(x.sets, (q) => q.r)) : w ? kgTxt(e, w) : `${maxi(x.sets, (q) => q.r)} reps`}</b></li>`; }).join('')}</ul>` : s.type === 'muscu'
-      ? (s.items.length ? `<ul>${s.items.map((it) => { const e = exo(it.exo), c = conseil(e, it); return `<li><span class="pousse">${esc(e.nom)}</span><b class="num">${it.sets} × ${c.w != null && e.type !== 't' ? (c.w || e.type === 'p' ? kgTxt(e, c.w) : `${c.r} reps`) : `${it.min}-${it.max}${e.type === 't' ? ' s' : ''}`}</b></li>`; }).join('')}</ul>` : `<p class="doux" style="margin:10px 0 14px">Cette séance n'a pas encore d'exercice.</p>`)
+    const contenu = f?.exos ? `<ul>${f.exos.map((x) => { const e = exo(x.exo), w = maxi(x.sets, (q) => q.w); return `<li><span class="pousse">${esc(nx(e))}</span><b class="num">${x.sets.length} × ${e.type === 't' ? duree(maxi(x.sets, (q) => q.r)) : w ? kgTxt(e, w) : `${maxi(x.sets, (q) => q.r)} reps`}</b></li>`; }).join('')}</ul>` : s.type === 'muscu'
+      ? (s.items.length ? `<ul>${s.items.map((it) => { const e = exo(it.exo), c = conseil(e, it); return `<li><button class="pousse nomex" data-a="ficheExo" data-id="${e.id}">${esc(nx(e))}</button><b class="num">${it.sets} × ${c.w != null && e.type !== 't' ? (c.w || e.type === 'p' ? kgTxt(e, c.w) : `${c.r} reps`) : `${it.min}-${it.max}${e.type === 't' ? ' s' : ''}`}</b></li>`; }).join('')}</ul>` : `<p class="doux" style="margin:10px 0 14px">Cette séance n'a pas encore d'exercice.</p>`)
       : `<p class="doux" style="margin:8px 0 14px;white-space:pre-line">${esc([s.dist && `${fr(s.dist)} km`, s.dur && `${fr(s.dur)} min`].filter(Boolean).join(', '))}${s.texte ? (s.dist || s.dur ? '\n' : '') + esc(s.texte) : ''}</p>`;
     const bout = f ? `<button class="btn sec large" data-a="${f.exos ? 'voirJournal' : 'voirActivite'}" data-id="${f.id}">${ic('ok')} Faite, voir le détail</button>`
       : s.type === 'muscu' ? (s.items.length ? `<button class="btn large" data-a="demarre" data-id="${s.id}">${enc ? 'Reprendre la séance' : 'Démarrer la séance'}</button>` : `<button class="btn large" data-a="editeSeance" data-id="${s.id}">Ajouter des exercices</button>`)
@@ -160,12 +169,33 @@ function vJour() {
 const ligneHisto = (x) => `<button data-a="${x.exos ? 'voirJournal' : 'voirActivite'}" data-id="${x.id}">${disque(x.couleur || 'gris', 'p')}<span class="pousse"><b>${esc(x.nom || x.sport)}</b><br><span class="petit doux">${dateC(x.date)}, ${x.exos ? `${x.exos.reduce((n, e) => n + bonnes(e.sets).length, 0)} séries, ${duree((x.fin - x.debut) / 1000)}` : [x.dist && `${fr(x.dist / 1000, 2)} km`, x.dur && duree(x.dur), x.score && esc(x.score)].filter(Boolean).join(', ') || 'activité'}</span></span>${ic('d')}</button>`;
 
 function vSemaine() {
-  return `<header class="tete"><h1>Ma semaine</h1>${engr}</header>
-  <p class="doux">Ces jours se répètent chaque semaine. Pour décaler une seule fois, utilise « Déplacer » dans l'onglet Séance.</p>
+  return `<header class="tete"><h1>Planning</h1>${engr}</header>
+  <div class="puces" style="margin-bottom:16px"><button class="puce" data-a="vueSem" data-k="type" aria-pressed="${V.sem === 'type'}">Semaine type</button><button class="puce" data-a="vueSem" data-k="mois" aria-pressed="${V.sem === 'mois'}">Mois</button></div>
+  ${V.sem === 'mois' ? vMois() : `<p class="doux">Ces jours se répètent chaque semaine. Pour décaler une seule fois, utilise « Déplacer » dans l'onglet Séance.</p>
   <section style="margin-top:16px"><div class="liste">${JOURS.map((j, i) => `<div><span style="width:88px;font-weight:650">${j}</span><span class="pousse">${(S.semaine[i] || []).map(seance).filter(Boolean).map((s) => `<span class="ligne" style="min-height:36px">${disque(s.couleur, 'p')}<span class="pousse">${esc(s.nom)}</span><button class="ico" data-a="retireJour" data-j="${i}" data-id="${s.id}" aria-label="Retirer ${esc(s.nom)} du ${j.toLowerCase()}">${ic('x')}</button></span>`).join('') || '<span class="doux">Repos</span>'}</span><button class="ico" data-a="choisitJour" data-j="${i}" aria-label="Ajouter une séance le ${j.toLowerCase()}">${ic('plus')}</button></div>`).join('')}</div></section>
+  <section><button class="btn sec large" data-a="rappels">Créer des rappels sur l'iPhone</button></section>
   <section><h2>Mes séances</h2>${S.seances.length ? `<div class="liste">${S.seances.map((s) => `<button data-a="editeSeance" data-id="${s.id}">${disque(s.couleur, 'p')}<span class="pousse"><b>${esc(s.nom)}</b><br><span class="petit doux">${s.type === 'muscu' ? `${s.items.length} exercice${s.items.length > 1 ? 's' : ''}` : TYPES[s.type]}</span></span>${ic('d')}</button>`).join('')}</div>` : '<div class="vide">Aucune séance pour le moment.</div>'}
   <button class="btn large" style="margin-top:12px" data-a="nouvelleSeance">Créer une séance</button></section>
-  <section><button class="btn sec large" data-a="biblio">Voir tous les exercices</button></section>`;
+  <section><button class="btn sec large" data-a="biblio">Voir tous les exercices</button></section>`}`;
+}
+
+/* calendrier du mois */
+function vMois() {
+  const [an, mo] = V.mois.split('-').map(Number), n = new Date(an, mo, 0).getDate(), t = auj();
+  const jours = [...Array(n)].map((_, i) => `${V.mois}-${String(i + 1).padStart(2, '0')}`), vide = numJour(jours[0]);
+  let prev = 0, fait = 0;
+  const cases = jours.map((d) => {
+    const p = d >= S.depuis ? prevues(d) : [], tout = [...S.journal, ...S.activites].filter((x) => x.date === d), hors = tout.filter((x) => !p.some((s) => s.id === x.sid));
+    const pl = p.map((s) => { const f = !!faite(d, s); prev++; if (f) fait++; return { c: s.couleur, k: f ? '' : d < t ? 'prevu rate' : 'prevu', n: `${s.nom} ${f ? 'faite' : d < t ? 'manquée' : 'prévue'}` }; }).concat(hors.map((x) => ({ c: x.couleur || 'gris', k: '', n: `${x.nom || x.sport} faite` })));
+    return `<button data-a="ouvreJour" data-d="${d}" class="${d === t ? 'auj' : ''}" aria-label="${dateL(d)}${pl.length ? ' : ' + esc(pl.map((x) => x.n).join(', ')) : ''}"><span class="num">${+d.slice(8)}</span><span class="pl">${pl.slice(0, 4).map((x) => disque(x.c, x.k)).join('')}</span></button>`;
+  }).join('');
+  const dans = (x) => (x.date || x.d).startsWith(V.mois), J = S.journal.filter(dans), Ac = S.activites.filter(dans), km = Ac.filter((a) => a.sport === 'Course à pied').reduce((s, a) => s + a.dist, 0) / 1000;
+  const tps = J.reduce((s, j) => s + (j.fin - j.debut) / 1000, 0) + Ac.reduce((s, a) => s + a.dur, 0), po = S.poids.filter(dans), rk = Object.entries(S.repas).filter(([d, l]) => d.startsWith(V.mois) && l.length).map(([, l]) => total(l).k);
+  const bilan = [['Séances prévues faites', prev ? `${fait} sur ${prev}` : ''], ['Séances de musculation', J.length || ''], ['Charge totale soulevée', J.length ? `${fr(J.reduce((s, j) => s + j.exos.reduce((q, e) => q + e.sets.reduce((z, x) => z + x.w * x.r, 0), 0), 0), 0)} kg` : ''], ['Course à pied', km ? `${fr(km)} km` : ''], ["Temps d'activité", tps ? duree(Math.round(tps / 60) * 60) : ''], ['Calories par jour noté', rk.length ? `${fr(rk.reduce((a, b) => a + b, 0) / rk.length, 0)} kcal` : ''], ['Poids', po.length > 1 ? `${fr(po[0].kg)} à ${fr(po.at(-1).kg)} kg` : po.length ? `${fr(po[0].kg)} kg` : '']].filter((x) => x[1] !== '');
+  return `<div class="ligne entre"><button class="ico" data-a="bougeMois" data-n="-1" aria-label="Mois précédent">${ic('g')}</button><h2>${cap(new Date(an, mo - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}</h2><button class="ico" data-a="bougeMois" data-n="1" aria-label="Mois suivant">${ic('d')}</button></div>
+  <div class="mois">${JOURS.map((j) => `<span class="petit doux" aria-hidden="true">${j.slice(0, 3)}</span>`).join('')}${'<span></span>'.repeat(vide)}${cases}</div>
+  <p class="petit doux legende"><span>${disque('encre', 'mini')} faite</span><span>${disque('encre', 'mini prevu')} prévue</span><span>${disque('encre', 'mini prevu rate')} manquée</span><span>${disque('gris', 'mini')} autre activité</span></p>
+  <section><h2>Bilan du mois</h2>${bilan.length ? `<div class="liste">${bilan.map(([a, b]) => `<div><span class="pousse">${a}</span><b class="num">${b}</b></div>`).join('')}</div>` : '<div class="vide">Rien à afficher pour ce mois.</div>'}</section>`;
 }
 
 /* repas */
@@ -215,15 +245,15 @@ function vProgres() {
     const ids = [...new Set(S.journal.flatMap((j) => (j.exos || []).filter((e) => bonnes(e.sets).length).map((e) => e.exo)))];
     if (!ids.length) c = '<div class="vide">Termine une première séance pour voir tes courbes et tes records ici.</div>';
     else {
-      ids.sort((a, b) => exo(a).nom.localeCompare(exo(b).nom, 'fr'));
+      ids.sort((a, b) => nx(exo(a)).localeCompare(nx(exo(b)), 'fr'));
       if (!ids.includes(V.exo)) V.exo = S.journal.at(-1)?.exos?.find((e) => bonnes(e.sets).length)?.exo ?? ids[0];
       const e = exo(V.exo), h = histo(V.exo), charge = e.type !== 't' && h.some((x) => x.sets.some((s) => s.w > 0));
       const mes = charge ? ['charge', 'rm', 'vol', 'reps'] : ['reps']; const m = mes.includes(V.mesure) ? V.mesure : mes[0], [nom, u, f] = MES[m], un = e.type === 't' ? 's' : u;
       const pts = h.map((x) => ({ d: x.date, y: f(x.sets), t: txtSets(e, x.sets) })).filter((p) => p.y > 0);
-      c = `<label class="champ">Exercice<select data-c="exoProgres">${ids.map((i) => `<option value="${i}" ${i === V.exo ? 'selected' : ''}>${esc(exo(i).nom)}</option>`).join('')}</select></label>
+      c = `<label class="champ">Exercice<select data-c="exoProgres">${ids.map((i) => `<option value="${i}" ${i === V.exo ? 'selected' : ''}>${esc(nx(exo(i)))}</option>`).join('')}</select></label>
       <div class="puces" style="margin-top:12px;margin-bottom:12px">${mes.map((k) => `<button class="puce" data-a="mesure" data-k="${k}" aria-pressed="${k === m}">${e.type === 't' ? 'Durée max' : MES[k][0]}</button>`).join('')}</div>
       ${pts.length ? courbe('exo', pts, { nom, u: un, ecart: m === 'vol' ? 100 : 5 }) : '<div class="vide">Pas encore de mesure exploitable pour cet exercice.</div>'}
-      <section><h2>Records</h2><div class="liste">${ids.map((i) => { const x = exo(i), s = histo(i).flatMap((q) => q.sets.map((z) => ({ ...z, d: q.date }))), r = s.reduce((a, z) => (x.pas < 0 ? z.w < a.w : z.w > a.w || (z.w === a.w && z.r > a.r)) ? z : a); return `<button data-a="exoRecord" data-id="${i}"><span class="pousse">${esc(x.nom)}<br><span class="petit doux">${dateC(r.d)}</span></span><b class="num">${x.type === 't' ? duree(r.r) : r.w ? `${fr(r.w, 2)} kg × ${r.r}` : `${r.r} reps`}</b></button>`; }).join('')}</div></section>`;
+      <section><h2>Records</h2><div class="liste">${ids.map((i) => { const x = exo(i), s = histo(i).flatMap((q) => q.sets.map((z) => ({ ...z, d: q.date }))), r = s.reduce((a, z) => (x.pas < 0 ? z.w < a.w : z.w > a.w || (z.w === a.w && z.r > a.r)) ? z : a); return `<button data-a="exoRecord" data-id="${i}"><span class="pousse">${esc(nx(x))}<br><span class="petit doux">${dateC(r.d)}</span></span><b class="num">${x.type === 't' ? duree(r.r) : r.w ? `${fr(r.w, 2)} kg × ${r.r}` : `${r.r} reps`}</b></button>`; }).join('')}</div></section>`;
     }
   } else if (V.vue === 'cardio') {
     const co = S.activites.filter((a) => a.sport === 'Course à pied'), l = lundi(auj());
@@ -248,7 +278,7 @@ function editeur(s) {
     <label class="champ">Nom<input type="text" data-c="eNom" value="${esc(E.nom)}" placeholder="Push, Sortie longue, WOD du jeudi…" autocomplete="off"></label>
     <div class="champ" style="margin-top:14px;font-weight:600;font-size:15px">Couleur<div class="couleurs">${Object.entries(COUL).map(([k, n]) => `<button data-a="eCouleur" data-k="${k}" aria-pressed="${E.couleur === k}" aria-label="${n}">${disque(k, 'p')}</button>`).join('')}</div></div>
     <label class="champ">Type<select data-c="eType">${Object.entries(TYPES).map(([k, n]) => `<option value="${k}" ${E.type === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-    ${E.type === 'muscu' ? `<section style="margin-top:22px"><h2>Exercices</h2>${E.items.length ? `<div class="liste">${E.items.map((it, i) => { const e = exo(it.exo); return `<div style="flex-wrap:wrap;gap:4px 10px;padding-right:4px"><button class="ligne pousse" style="text-align:left" data-a="ePlan" data-i="${i}">${figure(e.fig, 'vig')}<span class="pousse"><b>${esc(e.nom)}</b><br><span class="petit doux num">${it.sets} × ${it.min}-${it.max} ${unite(e)}</span></span></button><button class="ico" data-a="eMonte" data-i="${i}" ${i ? '' : 'disabled style="opacity:.25"'} aria-label="Monter ${esc(e.nom)}">${ic('haut')}</button><button class="ico" data-a="eDescend" data-i="${i}" ${i < E.items.length - 1 ? '' : 'disabled style="opacity:.25"'} aria-label="Descendre ${esc(e.nom)}">${ic('bas')}</button></div>`; }).join('')}</div>` : '<p class="doux">Ajoute des exercices, ou pars d\'un exemple que tu modifieras.</p>'}
+    ${E.type === 'muscu' ? `<section style="margin-top:22px"><h2>Exercices</h2>${E.items.length ? `<div class="liste">${E.items.map((it, i) => { const e = exo(it.exo); return `<div style="flex-wrap:wrap;gap:4px 10px;padding-right:4px"><button class="ligne pousse" style="text-align:left" data-a="ePlan" data-i="${i}">${figure(e.fig, 'vig')}<span class="pousse"><b>${esc(nx(e))}</b><br><span class="petit doux num">${it.sets} × ${it.min}-${it.max} ${unite(e)}</span></span></button><button class="ico" data-a="eMonte" data-i="${i}" ${i ? '' : 'disabled style="opacity:.25"'} aria-label="Monter ${esc(nx(e))}">${ic('haut')}</button><button class="ico" data-a="eDescend" data-i="${i}" ${i < E.items.length - 1 ? '' : 'disabled style="opacity:.25"'} aria-label="Descendre ${esc(nx(e))}">${ic('bas')}</button></div>`; }).join('')}</div>` : '<p class="doux">Ajoute des exercices, ou pars d\'un exemple que tu modifieras.</p>'}
       <button class="btn sec large" style="margin-top:12px" data-a="eAjoute">Ajouter des exercices</button>
       ${E.items.length ? '' : `<h3 style="margin:20px 0 8px">Exemples</h3><div class="puces replie">${Object.keys(MODELES).map((k) => `<button class="puce" data-a="eModele" data-k="${k}">${k}</button>`).join('')}</div>`}</section>`
     : `<div class="deux"><label class="champ">Distance (km)<input type="text" inputmode="decimal" data-c="eDist" value="${fr(E.dist, 2)}"></label><label class="champ">Durée (min)<input type="text" inputmode="decimal" data-c="eDur" value="${fr(E.dur)}"></label></div><label class="champ">${E.type === 'crossfit' ? 'WOD' : 'Contenu'}<textarea data-c="eTexte" placeholder="${E.type === 'crossfit' ? 'AMRAP 12 min&#10;10 thrusters 40 kg&#10;15 box jumps' : '15 min échauffement, 6 × 400 m, 10 min retour au calme'}">${esc(E.texte)}</textarea></label>`}
@@ -265,15 +295,27 @@ function choixExo(fn, multi) {
     { plein: 1, pied: multi ? () => `<button class="btn" data-a="qValide" ${Q.sel.length ? '' : 'disabled'}>${Q.sel.length ? `Ajouter ${Q.sel.length} exercice${Q.sel.length > 1 ? 's' : ''}` : 'Sélectionne des exercices'}</button>` : null });
 }
 function listeExos() {
-  const l = tousExos().filter((e) => (!Q.m || e.muscle === Q.m) && (!Q.q || contient(`${e.nom} ${e.muscle} ${e.mat}`, Q.q)));
-  return `${l.length ? `<div class="liste">${l.map((e) => `<div style="padding-right:4px"><button class="ligne pousse" style="text-align:left" data-a="qPrend" data-id="${e.id}" ${Q.multi ? `aria-pressed="${Q.sel.includes(e.id)}"` : ''}>${figure(e.fig, 'vig') || '<span class="vig"></span>'}<span class="pousse">${esc(e.nom)}<br><span class="petit doux">${esc(e.muscle)}, ${esc(e.mat.toLowerCase())}</span></span>${Q.multi && Q.sel.includes(e.id) ? `<span style="color:var(--bleu)">${ic('ok')}</span>` : ''}</button><button class="lien petit" style="padding:0 10px" data-a="ficheExo" data-id="${e.id}">Voir</button></div>`).join('')}</div>` : `<p class="doux">Aucun exercice trouvé.</p>`}<button class="btn sec large" style="margin-top:12px" data-a="creeExo">Créer un exercice${Q.q ? ` « ${esc(Q.q)} »` : ''}</button>`;
+  const l = tousExos().filter((e) => (!Q.m || e.muscle === Q.m) && (!Q.q || contient(`${e.nom} ${e.en || ''} ${e.muscle} ${e.mat}`, Q.q)));
+  return `${l.length ? `<div class="liste">${l.map((e) => `<div style="padding-right:4px"><button class="ligne pousse" style="text-align:left" data-a="qPrend" data-id="${e.id}" ${Q.multi ? `aria-pressed="${Q.sel.includes(e.id)}"` : ''}>${figure(e.fig, 'vig') || '<span class="vig"></span>'}<span class="pousse"><b>${esc(nx(e))}</b><br><span class="petit doux">${esc(nx2(e) || `${e.muscle}, ${e.mat.toLowerCase()}`)}</span></span>${Q.multi && Q.sel.includes(e.id) ? `<span style="color:var(--bleu)">${ic('ok')}</span>` : ''}</button><button class="lien petit" style="padding:0 10px" data-a="ficheExo" data-id="${e.id}">Voir</button></div>`).join('')}</div>` : `<p class="doux">Aucun exercice trouvé.</p>`}<button class="btn sec large" style="margin-top:12px" data-a="creeExo">Créer un exercice${Q.q ? ` « ${esc(Q.q)} »` : ''}</button>`;
 }
 function ficheExo(id) {
-  ouvre(() => exo(id).nom, () => { const e = exo(id), h = histo(id).at(-1); return `${figure(e.fig, 'anime') || '<div class="vide">Pas de schéma. Choisis-en un en modifiant l\'exercice.</div>'}<p class="doux" style="margin-top:12px">${esc(e.muscle)}, ${esc(e.mat.toLowerCase())}</p>${e.conseils?.filter(Boolean).length ? `<ul style="padding-left:20px;margin:10px 0">${e.conseils.filter(Boolean).map((c) => `<li style="margin:6px 0">${esc(c)}</li>`).join('')}</ul>` : ''}${h ? `<div class="note">Dernière fois (${dateC(h.date)}) : <b class="num">${txtSets(e, h.sets)}</b></div>` : ''}<button class="btn sec large" style="margin-top:16px" data-a="modifExo" data-id="${id}">Modifier cet exercice</button>`; });
+  ouvre(() => nx(exo(id)), () => {
+    const e = exo(id), f = FICHES[id], h = histo(id).at(-1), change = EXERCICES[id] && e.muscle !== EXERCICES[id].muscle;
+    const p = f && !change ? f.p : GROUPE[e.muscle] || [], s = f && !change ? f.s : [];
+    const li = (l) => l.map((k) => `<li>${MUSC[k][0]} <span class="doux" lang="en">${MUSC[k][1]}</span></li>`).join(''), co = e.conseils?.filter(Boolean) || [];
+    return `${figure(e.fig, 'anime') || '<div class="vide">Pas de schéma. Choisis-en un en modifiant l\'exercice.</div>'}
+    <div class="liste" style="margin-top:14px"><div><span class="pousse doux">Français</span><b>${esc(e.nom)}</b></div>${e.en ? `<div><span class="pousse doux">Anglais</span><b lang="en">${esc(e.en)}</b></div>` : ''}<div><span class="pousse doux">Matériel</span><b>${esc(e.mat)}</b></div>${h ? `<div><span class="doux">Dernière fois</span><b class="num pousse" style="text-align:right">${txtSets(e, h.sets)}</b></div>` : ''}</div>
+    ${p.length ? `<section><h2>Muscles travaillés</h2><div class="graph">${carte(p, s)}<div class="deux muliste"><div><h3><i style="background:var(--rouge)"></i>Principaux</h3><ul>${li(p)}</ul></div>${s.length ? `<div><h3><i style="background:var(--rose)"></i>Secondaires</h3><ul>${li(s)}</ul></div>` : ''}</div></div></section>` : ''}
+    ${f ? `<section><h2>Réalisation</h2><p><b>Départ.</b> ${esc(f.depart)}</p><ol class="etp">${f.etapes.map((x) => `<li>${esc(x)}</li>`).join('')}</ol><p><b>Respiration.</b> ${id === 'planche' ? 'Respire normalement, sans bloquer.' : id === 'rameur' ? 'Expire en poussant, inspire au retour.' : "Expire pendant l'effort, inspire pendant le retour."}</p></section>` : ''}
+    ${co.length ? `<section><h2>Points clés</h2><ul class="etp">${co.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></section>` : ''}
+    ${f ? `<section><h2>Erreurs à éviter</h2><ul class="etp">${f.erreurs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
+    <p class="petit doux" style="margin-top:18px">Une douleur vive ou articulaire n'est pas normale : arrête l'exercice et fais-toi conseiller.</p>
+    <button class="btn sec large" style="margin-top:16px" data-a="modifExo" data-id="${id}">Modifier cet exercice</button>`;
+  }, { plein: 1 });
 }
 function formExo(e) {
   const neuf = !e; e = structuredClone(e || { id: 'x' + uid(), nom: Q?.q || '', muscle: Q?.m || 'Pectoraux', mat: 'Machine', type: 'p', pas: 2.5, min: 8, max: 12, fig: '', conseils: [] });
-  const f = ouvre(neuf ? 'Nouvel exercice' : 'Modifier l\'exercice', `<form id="fexo"><label class="champ">Nom<input type="text" name="nom" value="${esc(e.nom)}" autocomplete="off"></label>
+  const f = ouvre(neuf ? 'Nouvel exercice' : 'Modifier l\'exercice', `<form id="fexo"><label class="champ">Nom en français<input type="text" name="nom" value="${esc(e.nom)}" autocomplete="off"></label><label class="champ">Nom en anglais <span class="aide">(facultatif)</span><input type="text" name="en" value="${esc(e.en || '')}" autocomplete="off"></label>
     <div class="deux"><label class="champ">Muscle<select name="muscle">${MUSCLES.map((m) => `<option ${m === e.muscle ? 'selected' : ''}>${m}</option>`).join('')}</select></label><label class="champ">Matériel<select name="mat">${MATERIEL.map((m) => `<option ${m === e.mat ? 'selected' : ''}>${m}</option>`).join('')}</select></label></div>
     <label class="champ">Ce que tu notes<select name="type">${[['p', 'Poids et répétitions'], ['c', 'Répétitions au poids du corps, lest possible'], ['t', 'Durée']].map(([k, n]) => `<option value="${k}" ${k === e.type ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <div class="trois"><label class="champ">Min<input type="text" inputmode="numeric" name="min" value="${e.min}"></label><label class="champ">Max<input type="text" inputmode="numeric" name="max" value="${e.max}"></label><label class="champ">Palier<input type="text" inputmode="text" name="pas" value="${fr(e.pas, 2)}"></label></div>
@@ -299,8 +341,8 @@ function live() {
     if (!c.exos.length) return '<div class="vide">Plus aucun exercice dans cette séance.</div><button class="btn sec large" style="margin-top:12px" data-a="lAjoute">Ajouter un exercice</button>';
     c.i = Math.min(c.i, c.exos.length - 1);
     const x = c.exos[c.i], e = exo(x.exo), k = conseil(e, x.plan), d = histo(x.exo).at(-1), w = x.sets.find((s) => !s.ok)?.w ?? x.sets.at(-1)?.w;
-    return `<h1 style="font-size:26px">${esc(e.nom)}</h1><p class="doux">${x.plan.sets} séries de ${x.plan.min} à ${x.plan.max} ${unite(e)}</p>
-    <div class="conseil"><div class="ligne" style="align-items:flex-start"><div class="pousse">${e.type !== 't' && k.w != null && (k.w || e.type === 'p') ? `<p class="charge num">${e.type === 'c' ? '+' : ''}${fr(k.w, 2)}<small> kg</small></p>` : e.type === 't' ? `<p class="charge num">${duree(k.r)}</p>` : k.w === 0 ? `<p class="charge num">${k.r}<small> reps</small></p>` : ''}<p style="margin-top:8px">${esc(k.t)}</p></div>${e.fig ? `<button data-a="ficheExo" data-id="${e.id}" style="width:112px;flex:none" aria-label="Voir le schéma et les consignes">${figure(e.fig, 'anime')}<span class="petit" style="color:var(--bleu);font-weight:650">Consignes</span></button>` : ''}</div>
+    return `<h1 style="font-size:26px">${esc(nx(e))}</h1><p class="doux">${nx2(e) ? `${esc(nx2(e))}<br>` : ''}${x.plan.sets} séries de ${x.plan.min} à ${x.plan.max} ${unite(e)}</p>
+    <div class="conseil"><div class="ligne" style="align-items:flex-start"><div class="pousse">${e.type !== 't' && k.w != null && (k.w || e.type === 'p') ? `<p class="charge num">${e.type === 'c' ? '+' : ''}${fr(k.w, 2)}<small> kg</small></p>` : e.type === 't' ? `<p class="charge num">${duree(k.r)}</p>` : k.w === 0 ? `<p class="charge num">${k.r}<small> reps</small></p>` : ''}<p style="margin-top:8px">${esc(k.t)}</p></div>${e.fig ? `<button data-a="ficheExo" data-id="${e.id}" style="width:112px;flex:none" aria-label="Voir le schéma et les consignes">${figure(e.fig, 'anime')}<span class="petit" style="color:var(--bleu);font-weight:650">Voir la fiche</span></button>` : ''}</div>
     <div id="barre">${e.mat === 'Barre' && w ? barre(w) : ''}</div>
     <p class="petit doux num" style="margin-top:10px">${d ? `Dernière fois, le ${dateC(d.date)} : ${txtSets(e, d.sets)}` : 'Jamais fait dans l\'app.'}</p></div>
     <div class="enteteserie"><span></span><span>${e.type === 't' ? '' : e.type === 'c' ? 'Lest (kg)' : e.pas < 0 ? 'Assistance (kg)' : 'Poids (kg)'}</span><span>${e.type === 't' ? 'Secondes' : 'Reps'}</span><span></span></div>
@@ -309,7 +351,7 @@ function live() {
     <div class="ligne entre" style="margin-top:14px;flex-wrap:wrap"><button class="lien" data-a="lRemplace">Remplacer</button><button class="lien" data-a="lAjoute">Ajouter un exercice</button><button class="lien" style="color:var(--rouge)" data-a="lRetire">Retirer</button></div>`;
   }, {
     plein: 1, live: 1, fin: () => veille(false), actions: '<button class="lien" data-a="lTermine">Terminer</button>',
-    haut: () => (S.encours ? `<div class="etapes">${S.encours.exos.map((x, i) => `<button data-a="lVa" data-i="${i}" class="${x.sets.every((s) => s.ok) ? 'fait' : ''}" ${i === S.encours.i ? 'aria-current="step"' : ''} aria-label="${esc(exo(x.exo).nom)}"></button>`).join('')}</div>` : ''),
+    haut: () => (S.encours ? `<div class="etapes">${S.encours.exos.map((x, i) => `<button data-a="lVa" data-i="${i}" class="${x.sets.every((s) => s.ok) ? 'fait' : ''}" ${i === S.encours.i ? 'aria-current="step"' : ''} aria-label="${esc(nx(exo(x.exo)))}"></button>`).join('')}</div>` : ''),
     pied: () => { const c = S.encours; if (!c) return ''; const der = c.i >= c.exos.length - 1; return `${c.i ? `<button class="btn sec" data-a="lVa" data-i="${c.i - 1}">Précédent</button>` : `<button class="btn sec" data-a="ferme">Mettre en pause</button>`}${der ? '<button class="btn" data-a="lTermine">Terminer</button>' : `<button class="btn" data-a="lVa" data-i="${c.i + 1}">Suivant</button>`}`; },
   });
 }
@@ -321,17 +363,17 @@ function metVal(i, k, v) {
   sauve(); dessineF(pile[0]);
 }
 function termine() {
-  const c = S.encours, exos = c.exos.map((x) => ({ exo: x.exo, nom: exo(x.exo).nom, sets: bonnes(x.sets).map(({ w, r }) => ({ w: w || 0, r, ok: true })) })).filter((x) => x.sets.length);
+  const c = S.encours, exos = c.exos.map((x) => ({ exo: x.exo, nom: nx(exo(x.exo)), sets: bonnes(x.sets).map(({ w, r }) => ({ w: w || 0, r, ok: true })) })).filter((x) => x.sets.length);
   if (!exos.length) return confirme('Aucune série validée', 'Coche au moins une série pour enregistrer. Sinon, tu peux abandonner cette séance.', 'Abandonner la séance', () => { S.encours = null; sauve(); while (pile.length) ferme(); });
   const reste = c.exos.reduce((n, x) => n + x.sets.filter((s) => !s.ok).length, 0);
   const fin = () => {
     const rec = []; S.journal = S.journal.filter((q) => q.id !== c.id);
-    for (const x of exos) { const e = exo(x.exo); if (e.pas < 0) continue; const h = histo(x.exo).flatMap((q) => q.sets); if (!h.length) continue; const f = e.type === 't' || !x.sets.some((s) => s.w) ? (s) => (s.w ? 0 : s.r) : (s) => s.w, a = maxi(h, f), b = maxi(x.sets, f); if (b > a && a > 0) rec.push(`${e.nom} : ${e.type === 't' ? duree(b) : x.sets.some((s) => s.w) ? `${fr(b, 2)} kg` : `${b} reps`}`); else if (maxi(x.sets, e1rm) > maxi(h, e1rm) + 0.1 && maxi(h, e1rm)) rec.push(`${e.nom} : 1RM estimé ${fr(maxi(x.sets, e1rm))} kg`); }
+    for (const x of exos) { const e = exo(x.exo); if (e.pas < 0) continue; const h = histo(x.exo).flatMap((q) => q.sets); if (!h.length) continue; const f = e.type === 't' || !x.sets.some((s) => s.w) ? (s) => (s.w ? 0 : s.r) : (s) => s.w, a = maxi(h, f), b = maxi(x.sets, f); if (b > a && a > 0) rec.push(`${nx(e)} : ${e.type === 't' ? duree(b) : x.sets.some((s) => s.w) ? `${fr(b, 2)} kg` : `${b} reps`}`); else if (maxi(x.sets, e1rm) > maxi(h, e1rm) + 0.1 && maxi(h, e1rm)) rec.push(`${nx(e)} : 1RM estimé ${fr(maxi(x.sets, e1rm))} kg`); }
     const j = { id: c.id, date: c.date, sid: c.sid, nom: c.nom, couleur: c.couleur, debut: c.debut, fin: c.fin || Date.now(), exos, rec };
     const s = seance(c.sid), avant = s && s.items.map((i) => i.exo + i.sets).join(), ap = c.exos.map((x) => x.exo + x.sets.length).join();
     const nv = c.exos.map((x) => ({ exo: x.exo, ...x.plan, sets: x.sets.length }));
     S.journal.push(j); S.encours = null; sauve(); while (pile.length) ferme();
-    ouvre('Séance terminée', `<p>${duree((j.fin - j.debut) / 1000)}, ${exos.reduce((n, x) => n + x.sets.length, 0)} séries, ${fr(exos.reduce((t, x) => t + x.sets.reduce((q, z) => q + z.w * z.r, 0), 0), 0)} kg soulevés au total.</p>${rec.length ? `<section style="margin-top:18px"><h2>Nouveaux records</h2><div class="liste">${rec.map((r) => `<div>${disque('jaune', 'p')}<span>${esc(r)}</span></div>`).join('')}</div></section>` : ''}${s && avant !== ap ? `<div class="note">Tu as changé des exercices ou des séries pendant la séance.<br><button class="lien" data-a="gardeModifs">Garder ces changements pour « ${esc(s.nom)} »</button></div>` : ''}`, { pied: '<button class="btn" data-a="ferme">Fermer</button>', nv, sid: c.sid });
+    ouvre('Séance terminée', `<p>${duree((j.fin - j.debut) / 1000)}, ${exos.reduce((n, x) => n + x.sets.length, 0)} séries, ${fr(exos.reduce((t, x) => t + x.sets.reduce((q, z) => q + z.w * z.r, 0), 0), 0)} kg soulevés au total.</p>${rec.length ? `<section style="margin-top:18px"><h2>Nouveaux records</h2><div class="liste">${rec.map((r) => `<div>${disque('jaune', 'p')}<span>${esc(r)}</span></div>`).join('')}</div></section>` : ''}${s && avant !== ap ? `<div class="note">Tu as changé des exercices ou des séries pendant la séance.<br><button class="lien" data-a="gardeModifs">Garder ces changements pour « ${esc(s.nom)} »</button></div>` : ''}`, { pied: '<button class="btn" data-a="ferme">Fermer</button>', nv, sid: c.sid });
   };
   reste ? confirme('Terminer la séance ?', `${reste} série${reste > 1 ? 's' : ''} non cochée${reste > 1 ? 's' : ''} ne sera${reste > 1 ? 'ont' : ''} pas enregistrée${reste > 1 ? 's' : ''}.`.replace('seraont', 'seront'), 'Terminer', fin) : fin();
 }
@@ -347,7 +389,7 @@ const ligneAlim = (a) => `<button data-a="prendAliment" data-id="${esc(a.id)}"><
 const connus = () => [...S.aliments, ...ALIMENTS];
 const trouve = (id) => R?.off?.find((a) => a.id === id) || S.recents.find((a) => a.id === id) || connus().find((a) => a.id === id);
 function listeAlim() {
-  const cree = `<button class="btn sec large" style="margin-top:12px" data-a="creeAliment">Créer un aliment${R.q ? ` « ${esc(R.q)} »` : ''}</button>`;
+  const cree = `<button class="btn sec large" style="margin-top:12px" data-a="creeAliment">Créer un aliment${R.q ? ` « ${esc(R.q)} »` : ''}</button>`;
   if (!R.q.trim()) return (S.recents.length ? `<h3 class="tsec">Récents</h3><div class="liste">${S.recents.slice(0, 25).map(ligneAlim).join('')}</div>` : '<p class="doux">Tape un aliment, ou scanne le code-barres d\'un produit.</p>') + cree;
   const v = new Set(), l = [...S.recents, ...connus()].filter((a) => contient(`${a.nom} ${a.marque || ''}`, R.q) && !v.has(a.id) && v.add(a.id)), q = norm(R.q);
   l.sort((a, b) => norm(b.nom).startsWith(q) - norm(a.nom).startsWith(q));
@@ -440,12 +482,57 @@ function objectifs() {
 }
 const champs = (id) => Object.fromEntries(new FormData($(id)));
 function reglages() {
-  ouvre('Réglages', () => `<div class="liste"><button data-a="objectifs"><span class="pousse">Objectifs de calories et macros<br><span class="petit doux num">${S.objectif ? `${fr(S.objectif.k, 0)} kcal par jour` : 'Pas encore calculés'}</span></span>${ic('d')}</button><button data-a="biblio"><span class="pousse">Tous les exercices</span>${ic('d')}</button></div>
+  ouvre('Réglages', () => `<div class="liste"><button data-a="objectifs"><span class="pousse">Objectifs de calories et macros<br><span class="petit doux num">${S.objectif ? `${fr(S.objectif.k, 0)} kcal par jour` : 'Pas encore calculés'}</span></span>${ic('d')}</button><button data-a="biblio"><span class="pousse">Tous les exercices</span>${ic('d')}</button><button data-a="rappels"><span class="pousse">Rappels sur l'iPhone</span>${ic('d')}</button></div>
   <section><h2>Barre et disques</h2><label class="champ" style="margin-top:0">Poids de la barre (kg)<input type="text" inputmode="decimal" data-c="rBarre" value="${fr(S.regl.barre)}"></label><p class="petit doux" style="margin:12px 0 8px">Disques disponibles dans ta salle (kg)</p><div class="puces replie">${[25, 20, 15, 10, 5, 2.5, 2, 1.25, 1].map((d) => `<button class="puce num" data-a="rDisque" data-n="${d}" aria-pressed="${S.regl.disques.includes(d)}">${fr(d, 2)}</button>`).join('')}</div></section>
+  <section><h2>Noms des exercices</h2><div class="puces replie">${[['en', 'Anglais'], ['fr', 'Français']].map(([k, n]) => `<button class="puce" data-a="rLangue" data-k="${k}" aria-pressed="${(S.regl.langue || 'en') === k}">${n}</button>`).join('')}</div></section>
   <section><h2>Apparence</h2><div class="puces replie">${[['auto', 'Comme l\'iPhone'], ['clair', 'Clair'], ['sombre', 'Sombre']].map(([k, n]) => `<button class="puce" data-a="rTheme" data-k="${k}" aria-pressed="${S.regl.theme === k}">${n}</button>`).join('')}</div></section>
   <section><h2>Sauvegarde</h2><p>Tes données restent uniquement sur cet iPhone. Exporte une sauvegarde de temps en temps dans Fichiers ou iCloud Drive.</p><p class="petit doux" style="margin:8px 0 12px">${S.regl.sauvegarde ? `Dernière sauvegarde : ${dateL(S.regl.sauvegarde).toLowerCase()}` : 'Aucune sauvegarde pour le moment.'}</p><div class="ligne"><button class="btn pousse" data-a="exporte">Exporter</button><label class="btn sec pousse" style="cursor:pointer">Restaurer<input type="file" accept=".json,application/json" data-c="restaure" hidden></label></div></section>
-  <section><h2>Importer depuis COROS</h2><p>Dans l'app COROS, ouvre une activité, touche les trois points puis « Export Data » et choisis .FIT. Enregistre-la dans Fichiers, puis importe-la ici. Tu peux sélectionner plusieurs fichiers.</p><button class="btn sec large" style="margin-top:12px" data-a="importe">Choisir des fichiers</button></section>
+  <section><h2>Importer depuis COROS</h2><p>Dans l'app COROS, ouvre une activité, touche les trois points puis « Export Data » et choisis .FIT. Enregistre-la dans Fichiers, puis importe-la ici. Tu peux sélectionner plusieurs fichiers.</p><button class="btn sec large" style="margin-top:12px" data-a="importe">Choisir des fichiers</button><p style="margin-top:18px">Pour afficher un jour tes pas et tes calories en direct, vérifie si COROS accepte une connexion depuis cette app. Le test n'envoie aucune donnée personnelle.</p><button class="btn sec large" style="margin-top:12px" data-a="testeCoros">Tester l'accès à COROS</button><p id="corostxt" class="note" hidden></p></section>
   <p class="petit doux" style="margin-top:28px">Produits du commerce : Open Food Facts, licence ODbL. Aliments de base : valeurs moyennes indicatives.</p>`, { plein: 1 });
+}
+
+/* Rappels : fichier calendrier (.ics) à ajouter dans l'app Calendrier, qui envoie les alertes */
+const JICS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+function rappels() {
+  const r = { h: {}, avant: '30', repas: '', pesee: '', sauv: true, ...S.rappels }, js = JOURS.map((j, i) => [i, j, (S.semaine[i] || []).map(seance).filter(Boolean)]).filter((x) => x[2].length);
+  ouvre('Rappels', `<p>Fonte prépare un calendrier, et ton iPhone t'envoie les alertes, même quand l'app est fermée.</p><form id="frap">
+  ${js.length ? `<h3 style="margin-top:20px">Heure de tes séances</h3>${js.map(([i, j, l]) => `<label class="champ">${j} <span class="aide">${esc(l.map((s) => s.nom).join(', '))}</span><input type="time" name="h${i}" value="${r.h[i] || '18:00'}"></label>`).join('')}
+  <label class="champ">Me prévenir<select name="avant">${[['0', "À l'heure de la séance"], ['15', '15 min avant'], ['30', '30 min avant'], ['60', '1 h avant'], ['120', '2 h avant']].map(([k, n]) => `<option value="${k}" ${k === r.avant ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : '<div class="note">Place d\'abord des séances dans ta semaine type pour recevoir leurs rappels.</div>'}
+  <h3 style="margin-top:24px">Autres rappels <span class="doux" style="font-weight:400">(vide = aucun)</span></h3><div class="deux"><label class="champ">Noter mes repas<input type="time" name="repas" value="${r.repas}"></label><label class="champ">Me peser le lundi<input type="time" name="pesee" value="${r.pesee}"></label></div>
+  <label class="ligne" style="margin-top:18px;min-height:44px"><input type="checkbox" name="sauv" ${r.sauv ? 'checked' : ''} style="width:24px;height:24px;accent-color:var(--bleu)"> Exporter une sauvegarde chaque 1er du mois</label></form>
+  <h3 style="margin-top:22px">Ensuite, sur l'iPhone</h3><ol style="padding-left:22px;margin:8px 0">${['Choisis « Enregistrer dans Fichiers ».', 'Ouvre l\'app Fichiers et touche « fonte-rappels ».', 'Ajoute tous les événements, de préférence dans un calendrier à part nommé « Fonte ».'].map((x) => `<li style="margin:6px 0">${x}</li>`).join('')}</ol><p class="petit doux">Si tu changes ta semaine plus tard, supprime ce calendrier « Fonte » et recommence, pour éviter les doublons.</p>`, { plein: 1, pied: '<button class="btn" data-a="valideRappels">Créer le calendrier</button>' });
+}
+function icsRappels(r) {
+  const tz = (d, h) => `${d.replace(/-/g, '')}T${h.replace(':', '')}00`, t = auj(), out = [], st = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
+  const tx = (s) => s.replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n');
+  const plie = (l) => { const o = []; let c = ''; for (const ch of l) { if (new TextEncoder().encode(c + ch).length > 73) { o.push(c); c = ' '; } c += ch; } o.push(c); return o.join('\r\n'); };
+  const ev = (id, d, h, titre, o = {}) => out.push('BEGIN:VEVENT', `UID:${id}@fonte`, `DTSTAMP:${st}`, `DTSTART:${tz(d, h)}`, `DURATION:PT${o.min || 10}M`, ...(o.regle ? [`RRULE:${o.regle}`] : []), ...(o.sauf || []).map((x) => `EXDATE:${tz(x, h)}`), `SUMMARY:${tx(titre)}`, ...(o.desc ? [`DESCRIPTION:${tx(o.desc)}`] : []), 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${tx(titre)}`, `TRIGGER:${o.avant > 0 ? '-' : ''}PT${o.avant || 0}M`, 'END:VALARM', 'END:VEVENT');
+  const proch = (j) => plus(t, (j - numJour(t) + 7) % 7), av = +r.avant, exc = Object.keys(S.exceptions).filter((d) => d >= t);
+  const desc = (s) => (s.type === 'muscu' ? s.items.map((i) => `${nx(exo(i.exo))} ${i.sets} x ${i.min}-${i.max}`).join('\n') : s.texte || '');
+  for (let j = 0; j < 7; j++) for (const s of new Set((S.semaine[j] || []).map(seance).filter(Boolean))) ev(`s-${j}-${s.id}`, proch(j), r.h[j] || '18:00', s.nom, { min: s.type !== 'muscu' && s.dur ? Math.round(s.dur) : 60, regle: `FREQ=WEEKLY;BYDAY=${JICS[j]}`, avant: av, desc: desc(s), sauf: exc.filter((d) => numJour(d) === j && !S.exceptions[d].includes(s.id)) });
+  for (const d of exc) for (const id of S.exceptions[d]) { const s = seance(id); if (s && !(S.semaine[numJour(d)] || []).includes(id)) ev(`x-${d}-${id}`, d, r.h[numJour(d)] || '18:00', s.nom, { min: 60, avant: av, desc: desc(s) }); }
+  if (r.repas) ev('repas', t, r.repas, 'Noter mes repas', { regle: 'FREQ=DAILY' });
+  if (r.pesee) ev('pesee', proch(0), r.pesee, 'Me peser', { regle: 'FREQ=WEEKLY;BYDAY=MO' });
+  if (r.sauv) { const [a, m, q] = t.split('-').map(Number); ev('sauvegarde', q === 1 ? t : iso(new Date(a, m, 1, 12)), '19:00', 'Exporter une sauvegarde de Fonte', { regle: 'FREQ=MONTHLY;BYMONTHDAY=1' }); }
+  return out.length ? ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Fonte//FR', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Fonte', ...out, 'END:VCALENDAR'].map(plie).join('\r\n') + '\r\n' : null;
+}
+async function valideRappels() {
+  const v = champs('#frap'), r = { h: { ...S.rappels?.h }, avant: v.avant ?? '30', repas: v.repas, pesee: v.pesee, sauv: !!v.sauv }; for (let i = 0; i < 7; i++) if (v['h' + i]) r.h[i] = v['h' + i];
+  S.rappels = r; sauve(); const c = icsRappels(r); if (!c) return toast('Choisis au moins un rappel.');
+  try { await partage(new File([c], 'fonte-rappels.ics', { type: 'text/calendar' })); } catch (e) { if (e.name !== 'AbortError') toast("Le fichier n'a pas pu être créé. Réessaie."); }
+}
+async function partage(f) {
+  if (navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f] });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function testeCoros() {
+  const e = $('#corostxt'); e.hidden = false; e.textContent = 'Test en cours…';
+  const essai = async (u, o) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 10000); try { return (await fetch(u, { ...o, signal: c.signal })).status; } catch { return 0; } finally { clearTimeout(t); } };
+  const net = await essai('https://world.openfoodfacts.org/api/v2/product/3017620422003.json?fields=code', {}), b = 'https://mcpeu.coros.com';
+  const infos = await essai(`${b}/.well-known/oauth-authorization-server`, {}), jeton = await essai(`${b}/oauth2/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token' }) });
+  const lect = await essai(`${b}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: 'Bearer test' }, body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' });
+  const x = $('#corostxt'); if (!x) return; const code = `(code ${infos}/${jeton}/${lect})`;
+  x.textContent = infos && jeton && lect ? `COROS accepte les connexions depuis l'app : la synchro directe est possible sans serveur. ${code}` : !net && !infos ? `Pas de réponse. Vérifie ta connexion et recommence. ${code}` : `COROS bloque la connexion directe depuis une page web : il faudra un petit relais en ligne. ${code}`;
 }
 
 /* ---------- Actions ---------- */
@@ -462,29 +549,33 @@ const A = {
   ajouteJour: () => choixSeance('Faire quelle séance ?', (id) => { S.exceptions[V.date] = [...prevues(V.date).map((s) => s.id), id]; sauve(); }),
   deplace: (d) => { const l = lundi(V.date); ouvre('Déplacer cette semaine', `<p class="doux" style="margin-bottom:12px">Seule cette semaine change.</p><div class="liste">${JOURS.map((j, i) => plus(l, i)).filter((x) => x !== V.date).map((x) => `<button data-a="deplaceVers" data-d="${x}"><span class="pousse">${dateL(x)}</span><span class="petit doux">${esc(prevues(x).map((s) => s.nom).join(', ')) || 'Repos'}</span></button>`).join('')}<button data-a="deplaceVers" data-d=""><span style="color:var(--rouge);font-weight:650">Sauter cette séance</span></button></div>`, { id: d.id }); },
   deplaceVers: (d) => { const id = pile.at(-1).o.id, a = prevues(V.date).map((s) => s.id); a.splice(a.indexOf(id), 1); if (d.d) S.exceptions[d.d] = [...prevues(d.d).map((s) => s.id), id]; S.exceptions[V.date] = a; sauve(); if (d.d) V.date = d.d; ferme(); toast(d.d ? `Séance déplacée au ${dateL(d.d).toLowerCase()}` : 'Séance sautée'); },
+  vueSem: (d) => { V.sem = d.k; if (d.k === 'mois') V.mois = auj().slice(0, 7); rend(); scrollTo(0, 0); },
+  bougeMois: (d) => { const [a, m] = V.mois.split('-').map(Number); V.mois = iso(new Date(a, m - 1 + +d.n, 1, 12)).slice(0, 7); rend(); },
+  ouvreJour: (d) => { V.tab = 'jour'; V.date = d.d; rend(); scrollTo(0, 0); },
+  rappels, valideRappels, testeCoros, rLangue: (d) => { S.regl.langue = d.k; sauve(); rafraichit(); },
   // éditeur
   nouvelleSeance: () => editeur({ id: 's' + uid(), nom: '', couleur: Object.keys(COUL)[S.seances.length % 6], type: 'muscu', items: [], texte: '' }),
   editeSeance: (d) => editeur(seance(d.id)),
   eCouleur: (d) => { E.couleur = d.k; rafraichit(); }, eModele: (d) => { E.items = MODELES[d.k].map(planDe); if (!E.nom) E.nom = d.k; rafraichit(); },
   eAjoute: () => choixExo((ids) => { E.items.push(...ids.map(planDe)); rafraichit(); }, true),
   eMonte: (d) => { const i = +d.i; [E.items[i - 1], E.items[i]] = [E.items[i], E.items[i - 1]]; rafraichit(); }, eDescend: (d) => A.eMonte({ i: +d.i + 1 }),
-  ePlan: (d) => { const it = E.items[d.i], e = exo(it.exo); ouvre(e.nom, `<form id="fplan" class="trois"><label class="champ">Séries<input type="text" inputmode="numeric" name="sets" value="${it.sets}"></label><label class="champ">${e.type === 't' ? 'Sec.' : 'Reps'} min<input type="text" inputmode="numeric" name="min" value="${it.min}"></label><label class="champ">${e.type === 't' ? 'Sec.' : 'Reps'} max<input type="text" inputmode="numeric" name="max" value="${it.max}"></label></form><p class="petit doux" style="margin-top:8px">Quand toutes tes séries atteignent le max, l'app conseille de monter la charge.</p><div class="ligne" style="margin-top:14px"><button class="btn sec pousse" data-a="pRemplace">Remplacer</button><button class="btn danger pousse" data-a="pRetire">Retirer</button></div>`, { pied: '<button class="btn" data-a="pValide">Enregistrer</button>', i: +d.i }); },
+  ePlan: (d) => { const it = E.items[d.i], e = exo(it.exo); ouvre(nx(e), `<form id="fplan" class="trois"><label class="champ">Séries<input type="text" inputmode="numeric" name="sets" value="${it.sets}"></label><label class="champ">${e.type === 't' ? 'Sec.' : 'Reps'} min<input type="text" inputmode="numeric" name="min" value="${it.min}"></label><label class="champ">${e.type === 't' ? 'Sec.' : 'Reps'} max<input type="text" inputmode="numeric" name="max" value="${it.max}"></label></form><p class="petit doux" style="margin-top:8px">Quand toutes tes séries atteignent le max, l'app conseille de monter la charge.</p><div class="ligne" style="margin-top:14px"><button class="btn sec pousse" data-a="pRemplace">Remplacer</button><button class="btn danger pousse" data-a="pRetire">Retirer</button></div>`, { pied: '<button class="btn" data-a="pValide">Enregistrer</button>', i: +d.i }); },
   pValide: () => { const v = champs('#fplan'), it = E.items[pile.at(-1).o.i], mn = Math.max(1, Math.round(nb(v.min) || it.min)); Object.assign(it, { sets: Math.min(20, Math.max(1, Math.round(nb(v.sets) || 3))), min: mn, max: Math.max(mn, Math.round(nb(v.max) || it.max)) }); ferme(); rafraichit(); },
   pRetire: () => { E.items.splice(pile.at(-1).o.i, 1); ferme(); rafraichit(); },
   pRemplace: () => { const i = pile.at(-1).o.i; ferme(); choixExo(([id]) => { E.items[i] = { ...planDe(id), sets: E.items[i].sets }; rafraichit(); }); },
   enregistreSeance: () => { if (!E.nom.trim()) return toast('Donne un nom à ta séance.'); const i = S.seances.findIndex((s) => s.id === E.id), neuf = i < 0; if (neuf) S.seances.push(E); else S.seances[i] = E; sauve(); const id = E.id; ferme(); toast('Séance enregistrée'); if (neuf) placeSeance(id); },
   placeJour: (d) => { const o = pile.at(-1).o, l = (S.semaine[d.j] ||= []), i = l.indexOf(o.id); if (i < 0) l.push(o.id); else l.splice(i, 1); sauve(); rafraichit(); },
   dupliqueSeance: () => { const c = { ...structuredClone(E), id: 's' + uid(), nom: `${E.nom} (copie)` }; S.seances.push(c); sauve(); ferme(); toast('Séance dupliquée'); },
-  supprSeance: () => confirme('Supprimer la séance ?', `« ${E.nom} » disparaîtra de ta semaine. Ton historique est conservé.`, 'Supprimer', () => { S.seances = S.seances.filter((s) => s.id !== E.id); for (const o of [S.semaine, S.exceptions]) for (const k in o) o[k] = o[k].filter((x) => x !== E.id); sauve(); ferme(); }),
+  supprSeance: () => confirme('Supprimer la séance ?', `« ${E.nom} » disparaîtra de ta semaine. Ton historique est conservé.`, 'Supprimer', () => { S.seances = S.seances.filter((s) => s.id !== E.id); for (const o of [S.semaine, S.exceptions]) for (const k in o) o[k] = o[k].filter((x) => x !== E.id); sauve(); ferme(); }),
   // exercices
   qMuscle: (d) => { Q.m = d.k || null; const x = $('.puces', pile.at(-1).d)?.scrollLeft; rafraichit(); $('.puces', pile.at(-1).d).scrollLeft = x; },
   qPrend: (d) => { if (!Q.fn) return ficheExo(d.id); if (!Q.multi) { const fn = Q.fn; ferme(); return fn([d.id]); } const i = Q.sel.indexOf(d.id); if (i < 0) Q.sel.push(d.id); else Q.sel.splice(i, 1); rafraichit(); },
   qValide: () => { const { fn, sel } = Q; ferme(); fn(sel); },
   ficheExo: (d) => ficheExo(d.id), creeExo: () => formExo(), modifExo: (d) => formExo(exo(d.id)),
-  valideExo: () => { const v = champs('#fexo'), e = pile.at(-1).exo; if (!v.nom.trim()) return toast('Donne un nom à l\'exercice.'); const mn = Math.max(1, Math.round(nb(v.min) || 8)); S.exos[e.id] = { ...e, nom: v.nom.trim(), muscle: v.muscle, mat: v.mat, type: v.type, fig: v.fig, min: mn, max: Math.max(mn, Math.round(nb(v.max) || 12)), pas: nb(v.pas) || 2.5, conseils: v.conseils.split('\n').map((x) => x.trim()).filter(Boolean) }; sauve(); ferme(); rafraichit(); toast('Exercice enregistré'); },
+  valideExo: () => { const v = champs('#fexo'), e = pile.at(-1).exo; if (!v.nom.trim()) return toast('Donne un nom à l\'exercice.'); const mn = Math.max(1, Math.round(nb(v.min) || 8)); S.exos[e.id] = { ...e, nom: v.nom.trim(), en: v.en.trim(), muscle: v.muscle, mat: v.mat, type: v.type, fig: v.fig, min: mn, max: Math.max(mn, Math.round(nb(v.max) || 12)), pas: nb(v.pas) || 2.5, conseils: v.conseils.split('\n').map((x) => x.trim()).filter(Boolean) }; sauve(); ferme(); rafraichit(); toast('Exercice enregistré'); },
   masqueExo: (d) => confirme("Retirer l'exercice ?", 'Il ne sera plus proposé. Tes séances et ton historique le gardent.', 'Retirer', () => { S.exos[d.id] = { ...exo(d.id), masque: true }; sauve(); while (pile.length && !(pile.at(-1).d.querySelector('#qliste'))) ferme(); rafraichit(); }),
   // séance en cours
-  demarre: (d) => { if (S.encours) { if (S.encours.sid === d.id) return live(); return confirme('Une séance est déjà en cours', `« ${S.encours.nom} » sera abandonnée sans être enregistrée.`, 'Abandonner et démarrer', () => lance(seance(d.id), V.date)); } lance(seance(d.id), V.date); },
+  demarre: (d) => { if (S.encours) { if (S.encours.sid === d.id) return live(); return confirme('Une séance est déjà en cours', `« ${S.encours.nom} » sera abandonnée sans être enregistrée.`, 'Abandonner et démarrer', () => lance(seance(d.id), V.date)); } lance(seance(d.id), V.date); },
   reprend: live, lVa: (d) => { S.encours.i = +d.i; sauve(); pile[0].haut0 = 1; dessineF(pile[0]); }, lTermine: termine,
   lPas: (d) => { const x = lx(), e = exo(x.exo), v = x.sets[d.i][d.k] || 0, p = d.k === 'w' ? Math.abs(e.type === 't' ? 0 : e.pas) || 2.5 : e.type === 't' ? 5 : 1; metVal(+d.i, d.k, Math.max(0, Math.round((v + p * d.n) * 100) / 100)); },
   lCoche: (d) => { const x = lx(), s = x.sets[d.i], e = exo(x.exo); if (!s.ok) { if (!s.r) return toast(e.type === 't' ? 'Indique la durée.' : 'Indique le nombre de reps.'); if (e.type === 'p' && s.w == null) return toast('Indique le poids.'); } s.ok = !s.ok; sauve(); dessineF(pile[0]); },
@@ -494,7 +585,7 @@ const A = {
   lRetire: () => { const c = S.encours, f = () => { c.exos.splice(c.i, 1); sauve(); rafraichit(); }; if (lx().sets.some((s) => s.ok)) confirme("Retirer l'exercice ?", 'Les séries déjà cochées seront perdues.', 'Retirer', f); else f(); },
   gardeModifs: () => { const { nv, sid } = pile.at(-1).o; seance(sid).items = nv; sauve(); ferme(); toast('Séance mise à jour'); },
   // historique
-  voirJournal: (d) => { const j = S.journal.find((x) => x.id === d.id); ouvre(j.nom, `<p class="doux">${dateL(j.date)}, ${duree((j.fin - j.debut) / 1000)}</p>${j.rec?.length ? `<div class="note"><b>Records</b><br>${j.rec.map(esc).join('<br>')}</div>` : ''}<div class="liste" style="margin-top:14px">${j.exos.map((x) => `<div><span class="pousse"><b>${esc(exo(x.exo).nom)}</b><br><span class="doux num">${txtSets(exo(x.exo), x.sets)}</span></span></div>`).join('')}</div>`, { pied: `<button class="btn danger" data-a="supprHisto" data-id="${j.id}">Supprimer</button><button class="btn sec" data-a="corrige" data-id="${j.id}">Corriger</button>` }); },
+  voirJournal: (d) => { const j = S.journal.find((x) => x.id === d.id); ouvre(j.nom, `<p class="doux">${dateL(j.date)}, ${duree((j.fin - j.debut) / 1000)}</p>${j.rec?.length ? `<div class="note"><b>Records</b><br>${j.rec.map(esc).join('<br>')}</div>` : ''}<div class="liste" style="margin-top:14px">${j.exos.map((x) => `<div><span class="pousse"><b>${esc(nx(exo(x.exo)))}</b><br><span class="doux num">${txtSets(exo(x.exo), x.sets)}</span></span></div>`).join('')}</div>`, { pied: `<button class="btn danger" data-a="supprHisto" data-id="${j.id}">Supprimer</button><button class="btn sec" data-a="corrige" data-id="${j.id}">Corriger</button>` }); },
   corrige: (d) => { if (S.encours) return toast('Termine d\'abord la séance en cours.'); const j = S.journal.find((x) => x.id === d.id); S.encours = { id: j.id, fin: j.fin, sid: j.sid, nom: j.nom, couleur: j.couleur, date: j.date, debut: j.debut, i: 0, exos: j.exos.map((x) => { const it = seance(j.sid)?.items.find((q) => q.exo === x.exo) || planDe(x.exo); return { exo: x.exo, plan: { sets: it.sets, min: it.min, max: it.max }, sets: structuredClone(x.sets) }; }) }; sauve(); while (pile.length) ferme(); live(); },
   supprHisto: (d) => confirme('Supprimer de l\'historique ?', 'Cette action est définitive.', 'Supprimer', () => { S.journal = S.journal.filter((x) => x.id !== d.id); S.activites = S.activites.filter((x) => x.id !== d.id); sauve(); while (pile.length) ferme(); rend(); }),
   voirActivite: (d) => { const a = S.activites.find((x) => x.id === d.id); const l = [['Durée', a.dur && duree(a.dur)], ['Distance', a.dist && `${fr(a.dist / 1000, 2)} km`], ['Allure', allure(a)], ['Fréquence cardiaque', a.fc && `${a.fc} bpm${a.fcmax ? ` (max ${a.fcmax})` : ''}`], ['Dénivelé positif', a.dplus && `${a.dplus} m`], ['Énergie', a.kcal && `${a.kcal} kcal`], ['Score', a.score]].filter((x) => x[1]); ouvre(a.nom || a.sport, `<p class="doux">${dateL(a.date)}${a.nom ? `, ${esc(a.sport.toLowerCase())}` : ''}</p><div class="liste" style="margin-top:14px">${l.map(([n, v]) => `<div><span class="pousse">${n}</span><b class="num">${esc(v)}</b></div>`).join('')}</div>${a.notes ? `<p class="note" style="white-space:pre-line">${esc(a.notes)}</p>` : ''}`, { pied: `<button class="btn danger" data-a="supprHisto" data-id="${a.id}">Supprimer</button><button class="btn sec" data-a="modifActivite" data-id="${a.id}">Modifier</button>` }); },
@@ -517,14 +608,14 @@ const A = {
   creeAliment: () => formAliment({ nom: R.q }),
   valideAliment: () => { const v = champs('#falim'), f = pile.at(-1), k = nb(v.k), p = nb(v.p) || 0, g = nb(v.g) || 0, l = nb(v.l) || 0; if (!v.nom.trim()) return toast('Donne un nom à l\'aliment.'); if (k == null && !(p + g + l)) return toast('Indique les calories ou les macros.'); const po = nb(v.portion) || 100, a = { id: 'p:' + uid(), code: f.code, nom: v.nom.trim(), k: k ?? p * 4 + g * 4 + l * 9, p, g, l, portion: po, lib: '1 portion' }; S.aliments.push(a); sauve(); ferme(); quantite(a); },
   calcule: () => { const v = champs('#fobj'), age = nb(v.age), t = nb(v.taille), kg = nb(v.kg); if (!(age >= 10 && age < 110 && t > 120 && t < 230 && kg > 30 && kg < 300)) return toast('Vérifie ton âge, ta taille et ton poids.'); const e = $('#objtxt'); e.hidden = false; if (age < 18) { e.textContent = "Cette formule est prévue pour les adultes. Avant 18 ans, demande plutôt conseil à un médecin ou un diététicien."; return; } S.profil = { sexe: v.sexe, age, taille: t, kg, act: +v.act, but: v.but }; const imc = kg / (t / 100) ** 2, bmr = 10 * kg + 6.25 * t - 5 * age + (v.sexe === 'h' ? 5 : -161), dep = bmr * v.act; let but = v.but, note = ''; if (but === 'seche' && imc < 20) { but = 'maintien'; note = ' Ton poids est déjà bas pour ta taille : pas de déficit proposé.'; } const kc = Math.round(Math.max(bmr, dep * { maintien: 1, masse: 1.1, seche: 0.85 }[but]) / 10) * 10, pr = kg / Math.max(1, imc / 25), p = Math.round(pr * (but === 'seche' ? 2 : 1.8)), l = Math.round(pr * 0.9), g = Math.max(0, Math.round((kc - p * 4 - l * 9) / 4)); for (const [n, x] of Object.entries({ k: kc, p, g, l })) $(`#fobj2 [name=${n}]`).value = x; e.textContent = `Dépense estimée : ${fr(dep, 0)} kcal par jour.${note}`; sauve(); },
-  valideObjectifs: () => { const v = champs('#fobj2'), o = { k: nb(v.k), p: nb(v.p) || 0, g: nb(v.g) || 0, l: nb(v.l) || 0, txt: $('#objtxt').textContent }; if (!(o.k > 0)) return toast('Touche « Calculer » ou indique tes calories.'); S.objectif = o; sauve(); ferme(); rafraichit(); toast('Objectifs enregistrés'); },
+  valideObjectifs: () => { const v = champs('#fobj2'), o = { k: nb(v.k), p: nb(v.p) || 0, g: nb(v.g) || 0, l: nb(v.l) || 0, txt: $('#objtxt').textContent }; if (!(o.k > 0)) return toast('Touche « Calculer » ou indique tes calories.'); S.objectif = o; sauve(); ferme(); rafraichit(); toast('Objectifs enregistrés'); },
   // réglages
   rDisque: (d) => { const n = +d.n, l = S.regl.disques, i = l.indexOf(n); if (i < 0) l.push(n); else l.splice(i, 1); sauve(); rafraichit(); }, rTheme: (d) => { S.regl.theme = d.k; theme(); sauve(); rafraichit(); },
-  exporte: async () => { const f = new File([JSON.stringify(S)], `fonte-sauvegarde-${auj()}.json`, { type: 'application/json' }); try { if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] }); else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } S.regl.sauvegarde = auj(); sauve(); rafraichit(); } catch (e) { if (e.name !== 'AbortError') toast("L'export a échoué. Réessaie."); } },
+  exporte: async () => { const f = new File([JSON.stringify(S)], `fonte-sauvegarde-${auj()}.json`, { type: 'application/json' }); try { await partage(f); S.regl.sauvegarde = auj(); sauve(); rafraichit(); } catch (e) { if (e.name !== 'AbortError') toast("L'export a échoué. Réessaie."); } },
 };
 function majAlim() { const e = $('#aliste'); if (e) e.innerHTML = listeAlim(); }
 function choixSeance(titre, fn) { if (!S.seances.length) return A.nouvelleSeance(); ouvre(titre, `<div class="liste">${S.seances.map((s) => `<button data-a="prendSeance" data-id="${s.id}">${disque(s.couleur, 'p')}<span class="pousse">${esc(s.nom)}</span></button>`).join('')}</div>`, { ok: fn }); }
-function placeSeance(id) { ouvre('Quels jours ?', () => `<p class="doux" style="margin-bottom:12px">« ${esc(seance(id).nom)} » reviendra chaque semaine ces jours-là.</p><div class="puces replie">${JOURS.map((j, i) => `<button class="puce" data-a="placeJour" data-j="${i}" aria-pressed="${(S.semaine[i] || []).includes(id)}">${j}</button>`).join('')}</div>`, { id, pied: '<button class="btn" data-a="ferme">C\'est bon</button>' }); }
+function placeSeance(id) { ouvre('Quels jours ?', () => `<p class="doux" style="margin-bottom:12px">« ${esc(seance(id).nom)} » reviendra chaque semaine ces jours-là.</p><div class="puces replie">${JOURS.map((j, i) => `<button class="puce" data-a="placeJour" data-j="${i}" aria-pressed="${(S.semaine[i] || []).includes(id)}">${j}</button>`).join('')}</div>`, { id, pied: '<button class="btn" data-a="ferme">C\'est bon</button>' }); }
 
 const C = {
   eNom: (e) => { E.nom = e.value; }, eTexte: (e) => { E.texte = e.value; }, eDist: (e) => { E.dist = nb(e.value); }, eDur: (e) => { E.dur = nb(e.value); }, eType: (e) => { E.type = e.value; E.items ||= []; rafraichit(); },
@@ -538,7 +629,7 @@ const C = {
   rBarre: (e) => { S.regl.barre = nb(e.value) ?? 20; sauve(); },
   photoCode: async (e) => { const f = e.files[0]; if (!f) return; $('#scantxt').textContent = 'Lecture de la photo…'; try { const b = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = b.width * k; c.height = b.height * k; const x = c.getContext('2d'); x.drawImage(b, 0, 0, c.width, c.height); const code = await decode(x.getImageData(0, 0, c.width, c.height)); if (code) return produit(code); $('#scantxt').textContent = 'Aucun code lisible. Rapproche-toi, évite les reflets et réessaie.'; } catch { $('#scantxt').textContent = 'Cette photo est illisible. Réessaie ou tape les chiffres.'; } e.value = ''; },
   fichiers: async (e) => { const fs = [...e.files]; e.value = ''; let ok = 0, dbl = 0, der; const err = []; for (const f of fs) { try { for (const a of await lisActivite(f)) { if (S.activites.some((x) => x.source === 'coros' && Math.abs(x.debut - a.debut) < 60000)) { dbl++; continue; } der = rattache({ ...a, id: uid(), date: iso(new Date(a.debut)), source: 'coros' }); S.activites.push(der); ok++; } } catch (x) { err.push(`${f.name} : ${x.message}`); } } if (!fs.length) return; sauve(); while (pile.length) ferme(); if (der) { V.tab = 'jour'; V.date = der.date; } rend(); if (err.length) ouvre('Import', `<p>${ok} activité${ok > 1 ? 's' : ''} importée${ok > 1 ? 's' : ''}.</p><div class="note">${err.map(esc).join('<br>')}</div>`); else toast(ok ? `${ok} activité${ok > 1 ? 's importées' : ' importée'}` : dbl ? 'Déjà importé' : 'Rien à importer'); },
-  restaure: async (e) => { const f = e.files[0]; e.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.v !== 1 || !Array.isArray(d.journal) || !Array.isArray(d.seances)) throw 0; confirme('Restaurer cette sauvegarde ?', 'Elle remplacera toutes les données actuelles de l\'app.', 'Restaurer', () => { S = { ...structuredClone(VIDE), ...d, regl: { ...VIDE.regl, ...d.regl } }; theme(); sauve(); while (pile.length) ferme(); rend(); toast('Sauvegarde restaurée'); }); } catch { toast("Ce fichier n'est pas une sauvegarde de l'app."); } },
+  restaure: async (e) => { const f = e.files[0]; e.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.v !== 1 || !Array.isArray(d.journal) || !Array.isArray(d.seances)) throw 0; confirme('Restaurer cette sauvegarde ?', 'Elle remplacera toutes les données actuelles de l\'app.', 'Restaurer', () => { S = { ...structuredClone(VIDE), ...d, regl: { ...VIDE.regl, ...d.regl } }; S.depuis ||= [...S.journal, ...S.activites].map((x) => x.date).sort()[0] || auj(); theme(); sauve(); while (pile.length) ferme(); rend(); toast('Sauvegarde restaurée'); }); } catch { toast("Ce fichier n'est pas une sauvegarde de l'app."); } },
 };
 const I = {
   qExo: (e) => { Q.q = e.value; $('#qliste').innerHTML = listeExos(); }, qAlim: (e) => { R.q = e.value; R.off = null; R.etat = ''; majAlim(); }, qte: () => apercu(pile.at(-1)),
@@ -552,8 +643,15 @@ for (const ev of ['pointermove', 'pointerdown']) document.addEventListener(ev, (
 
 /* ---------- Démarrage ---------- */
 try { const d = await lit(); if (d) S = { ...structuredClone(VIDE), ...d, regl: { ...VIDE.regl, ...d.regl } }; } catch { toast('Les données ne se chargent pas. Vérifie que la navigation privée est désactivée.'); }
+S.depuis ||= [...S.journal, ...S.activites].map((x) => x.date).sort()[0] || auj(); sauve();
 theme(); rend(); lanceAnimations();
 navigator.storage?.persist?.();
 let jourOuv = auj(); // si l'app reste ouverte la nuit, on passe au nouveau jour
 document.addEventListener('visibilitychange', () => { if (!document.hidden && auj() !== jourOuv) { if (V.date === jourOuv) V.date = auj(); if (V.repas === jourOuv) V.repas = auj(); jourOuv = auj(); if (!pile.length) rend(); } });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Mises à jour : vérifiées à chaque ouverture, puis appliquées seules dès qu'aucune fenêtre n'est ouverte.
+if ('serviceWorker' in navigator) {
+  const avait = !!navigator.serviceWorker.controller; let aJour = false;
+  const applique = async () => { if (!aJour || pile.length) return; aJour = false; await ecrit(); location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (avait) { aJour = true; applique(); } });
+  navigator.serviceWorker.register('sw.js').then((r) => { r.update().catch(() => {}); document.addEventListener('visibilitychange', () => { if (document.hidden) applique(); else r.update().catch(() => {}); }); }).catch(() => {});
+}
