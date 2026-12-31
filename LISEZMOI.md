@@ -50,6 +50,6 @@ Réglages > Exporter, puis enregistre le fichier dans iCloud Drive. Supprimer l'
 | `style.css` | Apparence |
 | `sw.js` | Mode hors ligne |
 
-Après chaque modification, change `VERSION` dans `sw.js` (`fonte-3` devient `fonte-4`), sinon l'iPhone garde l'ancienne version. À l'ouverture suivante, l'app télécharge la mise à jour et se recharge seule.
+Après chaque modification, change `VERSION` dans `sw.js` (`fonte-4` devient `fonte-5`), sinon l'iPhone garde l'ancienne version. À l'ouverture suivante, l'app télécharge la mise à jour et se recharge seule.
 
 Composants tiers : zxing-wasm (MIT), police Archivo (SIL OFL), données produits Open Food Facts (ODbL).

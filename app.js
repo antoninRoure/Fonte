@@ -111,7 +111,7 @@ function ouvre(titre, corps, o = {}) {
   const f = { d, box, titre, corps, o }; pile.push(f); document.body.append(d);
   d.addEventListener('cancel', (e) => { e.preventDefault(); ferme(); });
   d.addEventListener('click', (e) => e.target === d && ferme());
-  dessineF(f); d.showModal(); document.documentElement.style.overflow = 'hidden'; return f;
+  d.tabIndex = -1; dessineF(f); d.showModal(); d.focus({ preventScroll: true }); document.documentElement.style.overflow = 'hidden'; return f;
 }
 function dessineF(f) {
   const y = $('.dcorps', f.d)?.scrollTop || 0, v = (x) => (typeof x === 'function' ? x() : x);
