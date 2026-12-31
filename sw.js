@@ -1,6 +1,6 @@
 // Garde l'app disponible hors ligne. Change VERSION à chaque mise à jour des fichiers.
-const VERSION = 'fonte-2';
-const FICHIERS = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'fiches.js', 'figures.js', 'import.js', 'zxing.js', 'zxing_reader.wasm', 'archivo.woff2', 'manifest.json', 'icone-180.png', 'icone-192.png', 'icone-512.png'];
+const VERSION = 'fonte-3';
+const FICHIERS = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'fiches.js', 'figures.js', 'import.js', 'coros.js', 'zxing.js', 'zxing_reader.wasm', 'archivo.woff2', 'manifest.json', 'icone-180.png', 'icone-192.png', 'icone-512.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FICHIERS.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x.startsWith('fonte-') && x !== VERSION).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

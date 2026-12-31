@@ -2,6 +2,7 @@ import { EXERCICES, MUSCLES, MATERIEL, MODELES, ALIMENTS } from './data.js';
 import { FICHES, MUSC, GROUPE, carte } from './fiches.js';
 import { figure, FIG_NOMS, lanceAnimations } from './figures.js';
 import { lisActivite } from './import.js';
+import * as Coros from './coros.js';
 
 /* ---------- Outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -31,7 +32,7 @@ let minuteurToast;
 const toast = (t) => { const e = $('#toast'); const d = [...document.querySelectorAll('dialog[open]')].pop(); (d || document.body).append(e); e.textContent = t; requestAnimationFrame(() => e.classList.add('on')); clearTimeout(minuteurToast); minuteurToast = setTimeout(() => e.classList.remove('on'), 2600); };
 
 /* ---------- Données ---------- */
-const VIDE = { v: 1, exos: {}, seances: [], semaine: { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] }, exceptions: {}, journal: [], activites: [], encours: null, poids: [], depuis: null, rappels: { h: {}, avant: '30', repas: '', pesee: '', sauv: true }, repas: {}, aliments: [], recents: [], profil: {}, objectif: null, regl: { barre: 20, disques: [25, 20, 15, 10, 5, 2.5, 1.25], theme: 'auto', sauvegarde: null } };
+const VIDE = { v: 1, exos: {}, seances: [], semaine: { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] }, exceptions: {}, journal: [], activites: [], encours: null, poids: [], depuis: null, sante: {}, coros: { maj: 0, ignores: [] }, rappels: { h: {}, avant: '30', repas: '', pesee: '', sauv: true }, repas: {}, aliments: [], recents: [], profil: {}, objectif: null, regl: { barre: 20, disques: [25, 20, 15, 10, 5, 2.5, 1.25], theme: 'auto', sauvegarde: null } };
 let S = structuredClone(VIDE);
 const bdd = new Promise((ok, ko) => { const r = indexedDB.open('fonte', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
 const lit = async () => { const d = await bdd; return new Promise((ok, ko) => { const r = d.transaction('kv').objectStore('kv').get('etat'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }); };
@@ -163,7 +164,8 @@ function vJour() {
   return `<header class="tete"><h1>${V.date === t ? "Aujourd'hui" : dateL(V.date)}</h1>${engr}</header>
   <div class="ligne entre" style="margin-bottom:2px"><button class="ico" data-a="bouge" data-n="-7" aria-label="Semaine précédente">${ic('g')}</button><span class="petit doux">Semaine du ${dateC(l)}</span><button class="ico" data-a="bouge" data-n="7" aria-label="Semaine suivante">${ic('d')}</button></div>
   ${bande}${enc}<section style="margin-top:16px">${cartes}${vide}</section>
-  <section><h2>Autres activités</h2>${autres.length ? `<div class="liste" style="margin-bottom:12px">${autres.map(ligneHisto).join('')}</div>` : ''}<div class="ligne"><button class="btn sec pousse" data-a="importe">Importer de COROS</button><button class="btn sec pousse" data-a="saisieActivite">Saisir</button></div></section>
+  <section id="montre" ${Coros.connecte() ? '' : 'hidden'}>${vMontre(V.date)}</section>
+  <section><h2>Autres activités</h2>${autres.length ? `<div class="liste" style="margin-bottom:12px">${autres.map(ligneHisto).join('')}</div>` : ''}<div class="ligne">${Coros.connecte() ? '' : '<button class="btn sec pousse" data-a="reglagesCoros">Connecter COROS</button>'}<button class="btn sec pousse" data-a="saisieActivite">Saisir une activité</button></div></section>
   <section><h2>Poids</h2><button class="liste" style="display:block;width:100%" data-a="pesee"><span><span class="pousse">${po ? `<b>${fr(po.kg)} kg</b> <span class="doux petit">le ${dateC(po.d)}</span>` : 'Aucune pesée'}</span><span class="lien" style="min-height:0">${po?.d === t ? 'Modifier' : 'Me peser'}</span></span></button></section>`;
 }
 const ligneHisto = (x) => `<button data-a="${x.exos ? 'voirJournal' : 'voirActivite'}" data-id="${x.id}">${disque(x.couleur || 'gris', 'p')}<span class="pousse"><b>${esc(x.nom || x.sport)}</b><br><span class="petit doux">${dateC(x.date)}, ${x.exos ? `${x.exos.reduce((n, e) => n + bonnes(e.sets).length, 0)} séries, ${duree((x.fin - x.debut) / 1000)}` : [x.dist && `${fr(x.dist / 1000, 2)} km`, x.dur && duree(x.dur), x.score && esc(x.score)].filter(Boolean).join(', ') || 'activité'}</span></span>${ic('d')}</button>`;
@@ -191,7 +193,8 @@ function vMois() {
   }).join('');
   const dans = (x) => (x.date || x.d).startsWith(V.mois), J = S.journal.filter(dans), Ac = S.activites.filter(dans), km = Ac.filter((a) => a.sport === 'Course à pied').reduce((s, a) => s + a.dist, 0) / 1000;
   const tps = J.reduce((s, j) => s + (j.fin - j.debut) / 1000, 0) + Ac.reduce((s, a) => s + a.dur, 0), po = S.poids.filter(dans), rk = Object.entries(S.repas).filter(([d, l]) => d.startsWith(V.mois) && l.length).map(([, l]) => total(l).k);
-  const bilan = [['Séances prévues faites', prev ? `${fait} sur ${prev}` : ''], ['Séances de musculation', J.length || ''], ['Charge totale soulevée', J.length ? `${fr(J.reduce((s, j) => s + j.exos.reduce((q, e) => q + e.sets.reduce((z, x) => z + x.w * x.r, 0), 0), 0), 0)} kg` : ''], ['Course à pied', km ? `${fr(km)} km` : ''], ["Temps d'activité", tps ? duree(Math.round(tps / 60) * 60) : ''], ['Calories par jour noté', rk.length ? `${fr(rk.reduce((a, b) => a + b, 0) / rk.length, 0)} kcal` : ''], ['Poids', po.length > 1 ? `${fr(po[0].kg)} à ${fr(po.at(-1).kg)} kg` : po.length ? `${fr(po[0].kg)} kg` : '']].filter((x) => x[1] !== '');
+  const pj = Object.entries(S.sante).filter(([d, x]) => d.startsWith(V.mois) && x.pas > 0 && d !== t).map(([, x]) => x.pas);
+  const bilan = [['Séances prévues faites', prev ? `${fait} sur ${prev}` : ''], ['Séances de musculation', J.length || ''], ['Charge totale soulevée', J.length ? `${fr(J.reduce((s, j) => s + j.exos.reduce((q, e) => q + e.sets.reduce((z, x) => z + x.w * x.r, 0), 0), 0), 0)} kg` : ''], ['Course à pied', km ? `${fr(km)} km` : ''], ["Temps d'activité", tps ? duree(Math.round(tps / 60) * 60) : ''], ['Pas par jour', pj.length ? fr(pj.reduce((a, b) => a + b, 0) / pj.length, 0) : ''], ['Calories mangées par jour noté', rk.length ? `${fr(rk.reduce((a, b) => a + b, 0) / rk.length, 0)} kcal` : ''], ['Poids', po.length > 1 ? `${fr(po[0].kg)} à ${fr(po.at(-1).kg)} kg` : po.length ? `${fr(po[0].kg)} kg` : '']].filter((x) => x[1] !== '');
   return `<div class="ligne entre"><button class="ico" data-a="bougeMois" data-n="-1" aria-label="Mois précédent">${ic('g')}</button><h2>${cap(new Date(an, mo - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}</h2><button class="ico" data-a="bougeMois" data-n="1" aria-label="Mois suivant">${ic('d')}</button></div>
   <div class="mois">${JOURS.map((j) => `<span class="petit doux" aria-hidden="true">${j.slice(0, 3)}</span>`).join('')}${'<span></span>'.repeat(vide)}${cases}</div>
   <p class="petit doux legende"><span>${disque('encre', 'mini')} faite</span><span>${disque('encre', 'mini prevu')} prévue</span><span>${disque('encre', 'mini prevu rate')} manquée</span><span>${disque('gris', 'mini')} autre activité</span></p>
@@ -238,7 +241,7 @@ function barres(sem) {
   return `<div class="graph"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Kilomètres de course par semaine"><line x1="${g}" x2="${W}" y1="16" y2="16" stroke="var(--trait)"/><text x="${g - 6}" y="20" text-anchor="end">${fr(mx, 0)}</text><line x1="${g}" x2="${W}" y1="${H - 24}" y2="${H - 24}" stroke="var(--trait)"/><text x="${g - 6}" y="${H - 20}" text-anchor="end">0</text>${sem.map((s, i) => { const h = (s.km / mx) * (H - 40), x = g + i * l + 3; return `<g><title>Semaine du ${dateC(s.d)} : ${fr(s.km)} km</title><rect x="${g + i * l}" y="0" width="${l}" height="${H}" fill="transparent"/>${h ? `<path d="M${x} ${H - 24}v${-Math.max(0, h - 4)}q0-4 4-4h${l - 14}q4 0 4 4v${Math.max(0, h - 4)}z" fill="var(--bleu)"/>` : ''}${i === sem.length - 1 && h ? `<text x="${x + (l - 6) / 2}" y="${H - 28 - h}" text-anchor="middle">${fr(s.km)}</text>` : ''}</g>`; }).join('')}<text x="${g}" y="${H - 6}">${dateC(sem[0].d)}</text><text x="${W}" y="${H - 6}" text-anchor="end">cette semaine</text></svg><details><summary>Voir le tableau</summary><table><tr><th>Semaine du</th><th>Distance</th></tr>${[...sem].reverse().map((s) => `<tr><td>${dateC(s.d)}</td><td>${fr(s.km)} km</td></tr>`).join('')}</table></details></div>`;
 }
 function vProgres() {
-  const ong = { muscu: 'Charges', cardio: 'Course', poids: 'Poids', histo: 'Historique' };
+  const ong = { muscu: 'Charges', cardio: 'Course', poids: 'Poids', sante: 'Santé', histo: 'Historique' };
   const ch = `<div class="puces">${Object.entries(ong).map(([k, n]) => `<button class="puce" data-a="vueProgres" data-k="${k}" aria-pressed="${V.vue === k}">${n}</button>`).join('')}</div>`;
   let c = '';
   if (V.vue === 'muscu') {
@@ -258,7 +261,11 @@ function vProgres() {
   } else if (V.vue === 'cardio') {
     const co = S.activites.filter((a) => a.sport === 'Course à pied'), l = lundi(auj());
     const sem = [...Array(10)].map((_, i) => { const d = plus(l, -7 * (9 - i)), f = plus(d, 6); return { d, km: co.filter((a) => a.date >= d && a.date <= f).reduce((t, a) => t + a.dist, 0) / 1000 }; });
-    c = co.length ? `<h2 class="tsec">Kilomètres par semaine</h2>${barres(sem)}<section><h2>Mes courses</h2><div class="liste">${[...co].sort((a, b) => b.debut - a.debut).slice(0, 50).map((a) => `<button data-a="voirActivite" data-id="${a.id}"><span class="pousse"><b class="num">${fr(a.dist / 1000, 2)} km</b><br><span class="petit doux num">${dateC(a.date)}, ${duree(a.dur)}${a.fc ? `, ${a.fc} bpm` : ''}</span></span><b class="num">${allure(a)}</b></button>`).join('')}</div></section>` : '<div class="vide">Importe une course depuis COROS ou saisis-la pour la voir ici.<br><button class="btn sec" data-a="importe">Importer de COROS</button></div>';
+    c = co.length ? `<h2 class="tsec">Kilomètres par semaine</h2>${barres(sem)}<section><h2>Mes courses</h2><div class="liste">${[...co].sort((a, b) => b.debut - a.debut).slice(0, 50).map((a) => `<button data-a="voirActivite" data-id="${a.id}"><span class="pousse"><b class="num">${fr(a.dist / 1000, 2)} km</b><br><span class="petit doux num">${dateC(a.date)}, ${duree(a.dur)}${a.fc ? `, ${a.fc} bpm` : ''}</span></span><b class="num">${allure(a)}</b></button>`).join('')}</div></section>` : '<div class="vide">Connecte COROS ou saisis une course pour la voir ici.<br><button class="btn sec" data-a="reglagesCoros">Connecter COROS</button></div>';
+  } else if (V.vue === 'sante') {
+    const SA = { pas: ['Pas', '', (x) => x.pas], kcal: ['Calories', 'kcal', (x) => x.kcal], som: ['Sommeil', 'h', (x) => x.som && x.som / 60], repos: ['Cœur au repos', 'bpm', (x) => x.repos] }, k = SA[V.sante] ? V.sante : 'pas', [n, u, f] = SA[k];
+    const pts = Object.keys(S.sante).sort().slice(-90).map((d) => ({ d, y: f(S.sante[d]) })).filter((p) => p.y > 0), sept = pts.filter((q) => q.d !== auj() || k === 'som' || k === 'repos').slice(-7); // la journée en cours fausserait la moyenne
+    c = Object.keys(S.sante).length ? `<div class="puces" style="margin-bottom:12px">${Object.entries(SA).map(([q, [m]]) => `<button class="puce" data-a="vueSante" data-k="${q}" aria-pressed="${q === k}">${m}</button>`).join('')}</div>${pts.length ? courbe('sante', pts, { nom: n, u, ecart: k === 'pas' ? 1000 : k === 'kcal' ? 200 : k === 'som' ? 2 : 6, zero: k === 'pas' }) + `<p class="doux" style="margin-top:10px">Moyenne des ${sept.length} derniers jours : <b class="num">${fr(sept.reduce((a, p) => a + p.y, 0) / (sept.length || 1), k === 'som' ? 1 : 0)} ${u || 'pas'}</b></p>` : '<div class="vide">Pas encore de donnée de ce type.</div>'}` : '<div class="vide">Connecte ta montre COROS pour suivre tes pas, tes calories et ton sommeil.<br><button class="btn sec" data-a="reglagesCoros">Connecter COROS</button></div>';
   } else if (V.vue === 'poids') {
     const p = S.poids; const pts = p.map((x) => { const d0 = plus(x.d, -6), f = p.filter((y) => y.d >= d0 && y.d <= x.d); return { d: x.d, y: x.kg, y2: f.reduce((t, y) => t + y.kg, 0) / f.length }; });
     c = (p.length ? courbe('poids', pts, { nom: 'Poids', u: 'kg', moy: 1, ecart: 2 }) + '<p class="petit doux" style="margin-top:10px">Le poids varie de 1 à 2 kg d\'un jour à l\'autre. Regarde surtout la moyenne.</p>' : '<div class="vide">Ajoute une première pesée pour suivre ta courbe.</div>') + '<button class="btn large" style="margin-top:14px" data-a="pesee">Ajouter une pesée</button>';
@@ -369,7 +376,7 @@ function termine() {
   const fin = () => {
     const rec = []; S.journal = S.journal.filter((q) => q.id !== c.id);
     for (const x of exos) { const e = exo(x.exo); if (e.pas < 0) continue; const h = histo(x.exo).flatMap((q) => q.sets); if (!h.length) continue; const f = e.type === 't' || !x.sets.some((s) => s.w) ? (s) => (s.w ? 0 : s.r) : (s) => s.w, a = maxi(h, f), b = maxi(x.sets, f); if (b > a && a > 0) rec.push(`${nx(e)} : ${e.type === 't' ? duree(b) : x.sets.some((s) => s.w) ? `${fr(b, 2)} kg` : `${b} reps`}`); else if (maxi(x.sets, e1rm) > maxi(h, e1rm) + 0.1 && maxi(h, e1rm)) rec.push(`${nx(e)} : 1RM estimé ${fr(maxi(x.sets, e1rm))} kg`); }
-    const j = { id: c.id, date: c.date, sid: c.sid, nom: c.nom, couleur: c.couleur, debut: c.debut, fin: c.fin || Date.now(), exos, rec };
+    const j = { ...(c.coros ? { coros: c.coros } : {}), id: c.id, date: c.date, sid: c.sid, nom: c.nom, couleur: c.couleur, debut: c.debut, fin: c.fin || Date.now(), exos, rec };
     const s = seance(c.sid), avant = s && s.items.map((i) => i.exo + i.sets).join(), ap = c.exos.map((x) => x.exo + x.sets.length).join();
     const nv = c.exos.map((x) => ({ exo: x.exo, ...x.plan, sets: x.sets.length }));
     S.journal.push(j); S.encours = null; sauve(); while (pile.length) ferme();
@@ -468,7 +475,7 @@ function formActivite(a, sid) {
   f.act = n;
 }
 function rattache(a) { // relie l'activité à la séance prévue du même jour et du même type
-  const t = { 'Course à pied': 'course', 'CrossFit / HIIT': 'crossfit', Musculation: null }[a.sport], s = t && prevues(a.date).find((q) => q.type === t && !faite(a.date, q));
+  const t = { 'Course à pied': 'course', 'CrossFit / HIIT': 'crossfit', Fitness: 'crossfit' }[a.sport], s = t && prevues(a.date).find((q) => q.type === t && !faite(a.date, q));
   if (s) Object.assign(a, { sid: s.id, nom: s.nom, couleur: s.couleur });
   return a;
 }
@@ -487,8 +494,10 @@ function reglages() {
   <section><h2>Noms des exercices</h2><div class="puces replie">${[['en', 'Anglais'], ['fr', 'Français']].map(([k, n]) => `<button class="puce" data-a="rLangue" data-k="${k}" aria-pressed="${(S.regl.langue || 'en') === k}">${n}</button>`).join('')}</div></section>
   <section><h2>Apparence</h2><div class="puces replie">${[['auto', 'Comme l\'iPhone'], ['clair', 'Clair'], ['sombre', 'Sombre']].map(([k, n]) => `<button class="puce" data-a="rTheme" data-k="${k}" aria-pressed="${S.regl.theme === k}">${n}</button>`).join('')}</div></section>
   <section><h2>Sauvegarde</h2><p>Tes données restent uniquement sur cet iPhone. Exporte une sauvegarde de temps en temps dans Fichiers ou iCloud Drive.</p><p class="petit doux" style="margin:8px 0 12px">${S.regl.sauvegarde ? `Dernière sauvegarde : ${dateL(S.regl.sauvegarde).toLowerCase()}` : 'Aucune sauvegarde pour le moment.'}</p><div class="ligne"><button class="btn pousse" data-a="exporte">Exporter</button><label class="btn sec pousse" style="cursor:pointer">Restaurer<input type="file" accept=".json,application/json" data-c="restaure" hidden></label></div></section>
-  <section><h2>Importer depuis COROS</h2><p>Dans l'app COROS, ouvre une activité, touche les trois points puis « Export Data » et choisis .FIT. Enregistre-la dans Fichiers, puis importe-la ici. Tu peux sélectionner plusieurs fichiers.</p><button class="btn sec large" style="margin-top:12px" data-a="importe">Choisir des fichiers</button><p style="margin-top:18px">Pour afficher un jour tes pas et tes calories en direct, vérifie si COROS accepte une connexion depuis cette app. Le test n'envoie aucune donnée personnelle.</p><button class="btn sec large" style="margin-top:12px" data-a="testeCoros">Tester l'accès à COROS</button><p id="corostxt" class="note" hidden></p></section>
+  <section><h2>COROS</h2><div id="rcoros">${rCoros()}</div></section>
+  <section><h2>Importer un fichier d'activité</h2><p>Pour une activité ancienne ou une autre montre : fichier .fit, .tcx ou .gpx. Tu peux en sélectionner plusieurs.</p><button class="btn sec large" style="margin-top:12px" data-a="importe">Choisir des fichiers</button></section>
   <p class="petit doux" style="margin-top:28px">Produits du commerce : Open Food Facts, licence ODbL. Aliments de base : valeurs moyennes indicatives.</p>`, { plein: 1 });
+  if (!Coros.connecte()) Coros.enAttente().then((v) => { const e = $('#coroscolle'); if (e && v) e.hidden = false; }).catch(() => {});
 }
 
 /* Rappels : fichier calendrier (.ics) à ajouter dans l'app Calendrier, qui envoie les alertes */
@@ -525,19 +534,79 @@ async function partage(f) {
   if (navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f] });
   const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-async function testeCoros() {
-  const e = $('#corostxt'); e.hidden = false; e.textContent = 'Test en cours…';
-  const essai = async (u, o) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 10000); try { return (await fetch(u, { ...o, signal: c.signal })).status; } catch { return 0; } finally { clearTimeout(t); } };
-  const net = await essai('https://world.openfoodfacts.org/api/v2/product/3017620422003.json?fields=code', {}), b = 'https://mcpeu.coros.com';
-  const infos = await essai(`${b}/.well-known/oauth-authorization-server`, {}), jeton = await essai(`${b}/oauth2/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token' }) });
-  const lect = await essai(`${b}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: 'Bearer test' }, body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' });
-  const x = $('#corostxt'); if (!x) return; const code = `(code ${infos}/${jeton}/${lect})`;
-  x.textContent = infos && jeton && lect ? `COROS accepte les connexions depuis l'app : la synchro directe est possible sans serveur. ${code}` : !net && !infos ? `Pas de réponse. Vérifie ta connexion et recommence. ${code}` : `COROS bloque la connexion directe depuis une page web : il faudra un petit relais en ligne. ${code}`;
+/* ---------- COROS ---------- */
+const kv = {
+  get: async (k) => { const d = await bdd; return new Promise((ok, ko) => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ko(q.error); }); },
+  put: async (k, v) => { const d = await bdd; return new Promise((ok, ko) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => ok(); t.onerror = () => ko(t.error); }); },
+  del: async (k) => { const d = await bdd; return new Promise((ok, ko) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = () => ok(); t.onerror = () => ko(t.error); }); },
+};
+const HEURE = 3600000, sync = { cours: false, err: '', brut: {} };
+const ymd = (d) => d.replace(/-/g, '');
+const ilYa = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `le ${dateC(iso(new Date(t)))}`; };
+const memeActivite = (a, x) => a.date === x.date && a.sport === x.sport && ((a.debut && x.debut && Math.abs(a.debut - x.debut) < 180000) || (a.dur > 0 && Math.abs(a.dur - x.dur) <= Math.max(30, a.dur * 0.03) && Math.abs(a.dist - x.dist) <= Math.max(100, a.dist * 0.03)));
+// Lit les jours récents et les nouvelles activités. Automatique : au plus une fois par heure, comme le demande COROS.
+async function synchronise(auto) {
+  if (!Coros.connecte() || sync.cours || navigator.onLine === false) { if (!auto && !sync.cours) toast(Coros.connecte() ? 'Pas de connexion internet.' : "Connecte d'abord COROS dans les réglages."); return; }
+  if (auto && Date.now() - Math.max(S.coros.maj, sync.essai || 0) < HEURE) return;
+  sync.cours = true; sync.err = ''; sync.essai = Date.now(); majCoros();
+  const c = S.coros, t = auj(), premier = !c.maj, depuis = premier ? plus(t, -29) : plus(iso(new Date(c.maj)), -2), arg = { startDate: ymd(premier ? plus(t, -13) : depuis), endDate: ymd(t) }, soucis = [];
+  const lit1 = async (cle, nom, a, fn) => { try { const x = await Coros.outil(nom, a); sync.brut[cle] = x; return fn(x); } catch (e) { if (e.fini || e.reseau) throw e; soucis.push(e.message); sync.brut[cle] = `Erreur : ${e.message}`; return null; } };
+  let nv = 0;
+  try {
+    let lus = 0;
+    for (const [cle, nom, a, fn] of [['Pas et calories', 'queryDailyHealthData', { ...arg, metrics: 'steps' }, Coros.lisPas], ['Fréquence cardiaque', 'queryDailyHealthData', { ...arg, metrics: 'heartRate' }, Coros.lisCoeur], ['Sommeil', 'querySleepOverview', arg, Coros.lisSommeil]]) {
+      const x = await lit1(cle, nom, a, fn); if (!x) continue; if (!Object.keys(x).length && cle === 'Pas et calories') soucis.push('Les pas et calories sont dans un format que Fonte ne reconnaît pas.');
+      for (const [d, o] of Object.entries(x)) if (d <= t) { S.sante[d] = { ...S.sante[d], ...o }; lus++; }
+    }
+    const l = await lit1('Activités', 'querySportRecords', { startDate: ymd(depuis), endDate: ymd(t), limit: 60 }, Coros.lisActivites) || [];
+    const vus = new Set([...c.ignores, ...S.activites.map((a) => a.labelId), ...S.journal.map((q) => q.coros?.labelId)].filter(Boolean));
+    for (const x of l) {
+      if (vus.has(x.labelId)) continue;
+      const j = x.sport === 'Musculation' && S.journal.find((q) => q.date === x.date && !q.coros && (!x.debut || (x.debut < q.fin + HEURE && x.debut + x.dur * 1000 > q.debut - HEURE)));
+      if (j) { j.coros = { labelId: x.labelId, code: x.code, dur: x.dur }; continue; } // séance déjà notée dans Fonte : on y ajoute les données de la montre
+      const deja = S.activites.find((a) => !a.labelId && memeActivite(a, x));
+      if (deja) { deja.labelId = x.labelId; continue; }
+      S.activites.push(rattache({ id: uid(), date: x.date, sport: x.sport, debut: x.debut || jourD(x.date).getTime(), dist: x.dist, dur: x.dur, kcal: 0, fc: 0, fcmax: 0, dplus: 0, source: 'coros', labelId: x.labelId, code: x.code, det: 0 })); nv++;
+    }
+    const reste = [...S.activites.filter((a) => a.det === 0), ...S.journal.map((q) => q.coros).filter((q) => q && !q.det)].slice(-12);
+    for (const a of reste) { const d = await lit1('Dernière activité', 'queryActivitySummary', { labelId: a.labelId, sportType: a.code }, Coros.lisResume); if (d) { for (const k in d) if (d[k]) a[k] = d[k]; a.det = 1; } }
+    if (lus || l.length || !soucis.length) c.maj = Date.now(); if (soucis.length) sync.err = soucis[0];
+  } catch (e) { sync.err = e instanceof Coros.ErreurCoros ? e.message : 'La synchro a échoué. Réessaie.'; if (!(e instanceof Coros.ErreurCoros)) console.error(e); }
+  sync.cours = false; sauve(); if (!pile.length) rend(); else majCoros();
+  if (!auto) toast(sync.err ? 'Synchro incomplète' : nv ? `COROS à jour, ${nv} nouvelle${nv > 1 ? 's' : ''} activité${nv > 1 ? 's' : ''}` : 'COROS à jour');
 }
+function majCoros() { for (const [id, f] of [['montre', () => vMontre(V.date)], ['rcoros', rCoros]]) { const e = document.getElementById(id); if (e) e.innerHTML = f(); } }
+function vMontre(d) {
+  if (!Coros.connecte()) return '';
+  const x = S.sante[d] || {}, c = [['Pas', x.pas != null && fr(x.pas, 0)], ['Calories', x.kcal != null && `${fr(x.kcal, 0)}<small> kcal</small>`], ['Sommeil', x.som && `${Math.floor(x.som / 60)} h ${String(x.som % 60).padStart(2, '0')}`, x.score && `score ${x.score}`], ['Cœur au repos', x.repos && `${x.repos}<small> bpm</small>`]];
+  return `<div class="ligne entre tsec"><h2>Ma montre</h2><button class="lien petit" data-a="syncCoros" ${sync.cours ? 'disabled' : ''}>${sync.cours ? 'Synchro…' : 'Actualiser'}</button></div><div class="montre">${c.map(([n, v, p]) => `<div><span class="petit doux">${n}</span><b class="num">${v || '–'}</b>${p ? `<span class="petit doux">${p}</span>` : ''}</div>`).join('')}</div>
+  <p class="petit doux" style="margin-top:8px">${sync.err ? `<span style="color:var(--rouge)">${esc(sync.err)}</span>` : S.coros.maj ? `Données COROS, lues ${ilYa(S.coros.maj)}.` : 'Première lecture en cours.'}</p>`;
+}
+function rCoros() {
+  if (!Coros.connecte()) return `<p>Affiche tes pas, calories, sommeil et fréquence cardiaque, et récupère tes activités toutes seules.</p><p class="petit doux" style="margin:8px 0 12px">Fonte lit ces données et les garde uniquement sur cet iPhone. Elle ne modifie jamais ton compte COROS.</p><button class="btn large" data-a="connecteCoros">Connecter COROS</button><p id="corostxt" class="note" hidden></p><div id="coroscolle" hidden><label class="champ">COROS s'est ouvert dans Safari ? Colle ici l'adresse de la page de fin<input type="text" id="corosurl" autocomplete="off" autocapitalize="off"></label><button class="btn sec large" style="margin-top:10px" data-a="colleCoros">Terminer la connexion</button></div>`;
+  return `<p><b>COROS est connecté.</b> ${S.coros.maj ? `Dernière lecture ${ilYa(S.coros.maj)}.` : ''}</p><p class="petit doux" style="margin:6px 0 12px">Synchro automatique à l'ouverture, au plus une fois par heure. Ta montre doit d'abord s'être synchronisée avec l'app COROS.</p>${sync.err ? `<div class="note" style="margin-bottom:12px">${esc(sync.err)}</div>` : ''}<div class="ligne"><button class="btn pousse" data-a="syncCoros" ${sync.cours ? 'disabled' : ''}>${sync.cours ? 'Synchro…' : 'Actualiser'}</button><button class="btn danger pousse" data-a="deconnecteCoros">Déconnecter</button></div>${Object.keys(sync.brut).length ? '<button class="lien" data-a="brutCoros">Voir les réponses de COROS</button>' : ''}`;
+}
+async function connecteCoros(d, b) {
+  const e = $('#corostxt'); b.disabled = true; e.hidden = false; e.textContent = 'Ouverture de la page COROS…';
+  try { const u = await Coros.prepare(); if (attente) await ecrit(); $('#coroscolle').hidden = false; e.textContent = 'Connecte-toi sur la page COROS, puis accepte.'; location.href = u; } catch (x) { e.textContent = x.message; }
+  b.disabled = false;
+}
+async function finCoros(adresse) {
+  sync.lien = true;
+  try { await Coros.termine(adresse); S.coros.maj = 0; sauve(); toast('COROS est connecté'); if (pile.length) majCoros(); else rend(); synchronise(false); }
+  catch (e) {
+    if (e.ailleurs) ouvre('Dernière étape', `<p>COROS s'est ouvert en dehors de l'app Fonte. Copie cette adresse, puis dans l'app : roue dentée > COROS > « Terminer la connexion ».</p><textarea id="adr" readonly style="margin-top:12px">${esc(adresse)}</textarea>`, { pied: '<button class="btn" data-a="copie" data-id="adr">Copier l\'adresse</button>' });
+    else ouvre('Connexion à COROS', `<p>${esc(e.message)}</p>`, { pied: '<button class="btn" data-a="ferme">Fermer</button>' });
+  }
+  sync.lien = false;
+}
+const brutCoros = () => ouvre('Réponses de COROS', `<p>Si une donnée manque ou semble fausse, copie ce texte et envoie-le à Claude pour corriger la lecture. Il contient tes données de santé récentes : retire ce que tu ne veux pas partager.</p><textarea id="brut" style="margin-top:12px;min-height:46vh;font-size:14px">${esc(Object.entries(sync.brut).map(([k, v]) => `### ${k}\n${v}`).join('\n\n'))}</textarea>`, { plein: 1, pied: '<button class="btn" data-a="copie" data-id="brut">Copier</button>' });
+const copie = async (d) => { const t = document.getElementById(d.id); try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand('copy'); } toast('Copié'); };
 
 /* ---------- Actions ---------- */
 const lx = () => S.encours.exos[S.encours.i];
 const A = {
+  reglagesCoros: () => { reglages(); $('#rcoros').parentElement.scrollIntoView(); },
   ferme, confirme: () => { const fn = pile.at(-1).o.ok; ferme(); fn(); },
   onglet: (d) => { V.tab = d.k; if (d.k === 'jour') V.date = auj(); if (d.k === 'repas') V.repas = auj(); rend(); scrollTo(0, 0); },
   jour: (d) => { V.date = d.d; rend(); }, bouge: (d) => { V.date = plus(V.date, +d.n); rend(); }, bougeRepas: (d) => { V.repas = plus(V.repas, +d.n); rend(); },
@@ -549,10 +618,13 @@ const A = {
   ajouteJour: () => choixSeance('Faire quelle séance ?', (id) => { S.exceptions[V.date] = [...prevues(V.date).map((s) => s.id), id]; sauve(); }),
   deplace: (d) => { const l = lundi(V.date); ouvre('Déplacer cette semaine', `<p class="doux" style="margin-bottom:12px">Seule cette semaine change.</p><div class="liste">${JOURS.map((j, i) => plus(l, i)).filter((x) => x !== V.date).map((x) => `<button data-a="deplaceVers" data-d="${x}"><span class="pousse">${dateL(x)}</span><span class="petit doux">${esc(prevues(x).map((s) => s.nom).join(', ')) || 'Repos'}</span></button>`).join('')}<button data-a="deplaceVers" data-d=""><span style="color:var(--rouge);font-weight:650">Sauter cette séance</span></button></div>`, { id: d.id }); },
   deplaceVers: (d) => { const id = pile.at(-1).o.id, a = prevues(V.date).map((s) => s.id); a.splice(a.indexOf(id), 1); if (d.d) S.exceptions[d.d] = [...prevues(d.d).map((s) => s.id), id]; S.exceptions[V.date] = a; sauve(); if (d.d) V.date = d.d; ferme(); toast(d.d ? `Séance déplacée au ${dateL(d.d).toLowerCase()}` : 'Séance sautée'); },
+  vueSante: (d) => { V.sante = d.k; rend(); },
   vueSem: (d) => { V.sem = d.k; if (d.k === 'mois') V.mois = auj().slice(0, 7); rend(); scrollTo(0, 0); },
   bougeMois: (d) => { const [a, m] = V.mois.split('-').map(Number); V.mois = iso(new Date(a, m - 1 + +d.n, 1, 12)).slice(0, 7); rend(); },
   ouvreJour: (d) => { V.tab = 'jour'; V.date = d.d; rend(); scrollTo(0, 0); },
-  rappels, valideRappels, testeCoros, rLangue: (d) => { S.regl.langue = d.k; sauve(); rafraichit(); },
+  rappels, valideRappels, connecteCoros, brutCoros, copie, syncCoros: () => synchronise(false), colleCoros: async () => { const v = $('#corosurl').value; if (!v.trim()) return toast('Colle d\'abord l\'adresse.'); await finCoros(v); },
+  deconnecteCoros: () => confirme('Déconnecter COROS ?', 'Fonte ne lira plus tes données. Celles déjà récupérées restent dans l\'app.', 'Déconnecter', async () => { await Coros.deconnecte(); sync.err = ''; sync.brut = {}; rafraichit(); }),
+  rLangue: (d) => { S.regl.langue = d.k; sauve(); rafraichit(); },
   // éditeur
   nouvelleSeance: () => editeur({ id: 's' + uid(), nom: '', couleur: Object.keys(COUL)[S.seances.length % 6], type: 'muscu', items: [], texte: '' }),
   editeSeance: (d) => editeur(seance(d.id)),
@@ -585,9 +657,9 @@ const A = {
   lRetire: () => { const c = S.encours, f = () => { c.exos.splice(c.i, 1); sauve(); rafraichit(); }; if (lx().sets.some((s) => s.ok)) confirme("Retirer l'exercice ?", 'Les séries déjà cochées seront perdues.', 'Retirer', f); else f(); },
   gardeModifs: () => { const { nv, sid } = pile.at(-1).o; seance(sid).items = nv; sauve(); ferme(); toast('Séance mise à jour'); },
   // historique
-  voirJournal: (d) => { const j = S.journal.find((x) => x.id === d.id); ouvre(j.nom, `<p class="doux">${dateL(j.date)}, ${duree((j.fin - j.debut) / 1000)}</p>${j.rec?.length ? `<div class="note"><b>Records</b><br>${j.rec.map(esc).join('<br>')}</div>` : ''}<div class="liste" style="margin-top:14px">${j.exos.map((x) => `<div><span class="pousse"><b>${esc(nx(exo(x.exo)))}</b><br><span class="doux num">${txtSets(exo(x.exo), x.sets)}</span></span></div>`).join('')}</div>`, { pied: `<button class="btn danger" data-a="supprHisto" data-id="${j.id}">Supprimer</button><button class="btn sec" data-a="corrige" data-id="${j.id}">Corriger</button>` }); },
-  corrige: (d) => { if (S.encours) return toast('Termine d\'abord la séance en cours.'); const j = S.journal.find((x) => x.id === d.id); S.encours = { id: j.id, fin: j.fin, sid: j.sid, nom: j.nom, couleur: j.couleur, date: j.date, debut: j.debut, i: 0, exos: j.exos.map((x) => { const it = seance(j.sid)?.items.find((q) => q.exo === x.exo) || planDe(x.exo); return { exo: x.exo, plan: { sets: it.sets, min: it.min, max: it.max }, sets: structuredClone(x.sets) }; }) }; sauve(); while (pile.length) ferme(); live(); },
-  supprHisto: (d) => confirme('Supprimer de l\'historique ?', 'Cette action est définitive.', 'Supprimer', () => { S.journal = S.journal.filter((x) => x.id !== d.id); S.activites = S.activites.filter((x) => x.id !== d.id); sauve(); while (pile.length) ferme(); rend(); }),
+  voirJournal: (d) => { const j = S.journal.find((x) => x.id === d.id); ouvre(j.nom, `<p class="doux">${dateL(j.date)}, ${duree((j.fin - j.debut) / 1000)}</p>${j.coros?.det ? `<div class="note">Montre COROS : <b>${[j.coros.fc && `${j.coros.fc} bpm en moyenne`, j.coros.fcmax && `max ${j.coros.fcmax}`, j.coros.kcal && `${j.coros.kcal} kcal`].filter(Boolean).join(', ')}</b></div>` : ''}${j.rec?.length ? `<div class="note"><b>Records</b><br>${j.rec.map(esc).join('<br>')}</div>` : ''}<div class="liste" style="margin-top:14px">${j.exos.map((x) => `<div><span class="pousse"><b>${esc(nx(exo(x.exo)))}</b><br><span class="doux num">${txtSets(exo(x.exo), x.sets)}</span></span></div>`).join('')}</div>`, { pied: `<button class="btn danger" data-a="supprHisto" data-id="${j.id}">Supprimer</button><button class="btn sec" data-a="corrige" data-id="${j.id}">Corriger</button>` }); },
+  corrige: (d) => { if (S.encours) return toast('Termine d\'abord la séance en cours.'); const j = S.journal.find((x) => x.id === d.id); S.encours = { id: j.id, fin: j.fin, coros: j.coros, sid: j.sid, nom: j.nom, couleur: j.couleur, date: j.date, debut: j.debut, i: 0, exos: j.exos.map((x) => { const it = seance(j.sid)?.items.find((q) => q.exo === x.exo) || planDe(x.exo); return { exo: x.exo, plan: { sets: it.sets, min: it.min, max: it.max }, sets: structuredClone(x.sets) }; }) }; sauve(); while (pile.length) ferme(); live(); },
+  supprHisto: (d) => confirme('Supprimer de l\'historique ?', 'Cette action est définitive.', 'Supprimer', () => { const l = S.activites.find((x) => x.id === d.id)?.labelId; if (l) S.coros.ignores.push(l); S.journal = S.journal.filter((x) => x.id !== d.id); S.activites = S.activites.filter((x) => x.id !== d.id); sauve(); while (pile.length) ferme(); rend(); }),
   voirActivite: (d) => { const a = S.activites.find((x) => x.id === d.id); const l = [['Durée', a.dur && duree(a.dur)], ['Distance', a.dist && `${fr(a.dist / 1000, 2)} km`], ['Allure', allure(a)], ['Fréquence cardiaque', a.fc && `${a.fc} bpm${a.fcmax ? ` (max ${a.fcmax})` : ''}`], ['Dénivelé positif', a.dplus && `${a.dplus} m`], ['Énergie', a.kcal && `${a.kcal} kcal`], ['Score', a.score]].filter((x) => x[1]); ouvre(a.nom || a.sport, `<p class="doux">${dateL(a.date)}${a.nom ? `, ${esc(a.sport.toLowerCase())}` : ''}</p><div class="liste" style="margin-top:14px">${l.map(([n, v]) => `<div><span class="pousse">${n}</span><b class="num">${esc(v)}</b></div>`).join('')}</div>${a.notes ? `<p class="note" style="white-space:pre-line">${esc(a.notes)}</p>` : ''}`, { pied: `<button class="btn danger" data-a="supprHisto" data-id="${a.id}">Supprimer</button><button class="btn sec" data-a="modifActivite" data-id="${a.id}">Modifier</button>` }); },
   modifActivite: (d) => { ferme(); formActivite(S.activites.find((x) => x.id === d.id)); },
   saisieActivite: (d) => formActivite(null, d.sid),
@@ -628,7 +700,7 @@ const C = {
   },
   rBarre: (e) => { S.regl.barre = nb(e.value) ?? 20; sauve(); },
   photoCode: async (e) => { const f = e.files[0]; if (!f) return; $('#scantxt').textContent = 'Lecture de la photo…'; try { const b = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = b.width * k; c.height = b.height * k; const x = c.getContext('2d'); x.drawImage(b, 0, 0, c.width, c.height); const code = await decode(x.getImageData(0, 0, c.width, c.height)); if (code) return produit(code); $('#scantxt').textContent = 'Aucun code lisible. Rapproche-toi, évite les reflets et réessaie.'; } catch { $('#scantxt').textContent = 'Cette photo est illisible. Réessaie ou tape les chiffres.'; } e.value = ''; },
-  fichiers: async (e) => { const fs = [...e.files]; e.value = ''; let ok = 0, dbl = 0, der; const err = []; for (const f of fs) { try { for (const a of await lisActivite(f)) { if (S.activites.some((x) => x.source === 'coros' && Math.abs(x.debut - a.debut) < 60000)) { dbl++; continue; } der = rattache({ ...a, id: uid(), date: iso(new Date(a.debut)), source: 'coros' }); S.activites.push(der); ok++; } } catch (x) { err.push(`${f.name} : ${x.message}`); } } if (!fs.length) return; sauve(); while (pile.length) ferme(); if (der) { V.tab = 'jour'; V.date = der.date; } rend(); if (err.length) ouvre('Import', `<p>${ok} activité${ok > 1 ? 's' : ''} importée${ok > 1 ? 's' : ''}.</p><div class="note">${err.map(esc).join('<br>')}</div>`); else toast(ok ? `${ok} activité${ok > 1 ? 's importées' : ' importée'}` : dbl ? 'Déjà importé' : 'Rien à importer'); },
+  fichiers: async (e) => { const fs = [...e.files]; e.value = ''; let ok = 0, dbl = 0, der; const err = []; for (const f of fs) { try { for (const a of await lisActivite(f)) { if (S.activites.some((x) => (x.source === 'coros' && Math.abs(x.debut - a.debut) < 60000) || memeActivite({ ...a, date: iso(new Date(a.debut)) }, x))) { dbl++; continue; } der = rattache({ ...a, id: uid(), date: iso(new Date(a.debut)), source: 'coros' }); S.activites.push(der); ok++; } } catch (x) { err.push(`${f.name} : ${x.message}`); } } if (!fs.length) return; sauve(); while (pile.length) ferme(); if (der) { V.tab = 'jour'; V.date = der.date; } rend(); if (err.length) ouvre('Import', `<p>${ok} activité${ok > 1 ? 's' : ''} importée${ok > 1 ? 's' : ''}.</p><div class="note">${err.map(esc).join('<br>')}</div>`); else toast(ok ? `${ok} activité${ok > 1 ? 's importées' : ' importée'}` : dbl ? 'Déjà importé' : 'Rien à importer'); },
   restaure: async (e) => { const f = e.files[0]; e.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.v !== 1 || !Array.isArray(d.journal) || !Array.isArray(d.seances)) throw 0; confirme('Restaurer cette sauvegarde ?', 'Elle remplacera toutes les données actuelles de l\'app.', 'Restaurer', () => { S = { ...structuredClone(VIDE), ...d, regl: { ...VIDE.regl, ...d.regl } }; S.depuis ||= [...S.journal, ...S.activites].map((x) => x.date).sort()[0] || auj(); theme(); sauve(); while (pile.length) ferme(); rend(); toast('Sauvegarde restaurée'); }); } catch { toast("Ce fichier n'est pas une sauvegarde de l'app."); } },
 };
 const I = {
@@ -644,14 +716,19 @@ for (const ev of ['pointermove', 'pointerdown']) document.addEventListener(ev, (
 /* ---------- Démarrage ---------- */
 try { const d = await lit(); if (d) S = { ...structuredClone(VIDE), ...d, regl: { ...VIDE.regl, ...d.regl } }; } catch { toast('Les données ne se chargent pas. Vérifie que la navigation privée est désactivée.'); }
 S.depuis ||= [...S.journal, ...S.activites].map((x) => x.date).sort()[0] || auj(); sauve();
+const adresse = location.href, q0 = new URLSearchParams(location.search), retourCoros = q0.has('state') && (q0.has('code') || q0.has('error'));
+if (location.search) history.replaceState(null, '', location.pathname);
+try { await Coros.initCoros(kv); } catch { /* COROS restera déconnecté */ }
 theme(); rend(); lanceAnimations();
+if (retourCoros) finCoros(adresse); else synchronise(true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) synchronise(true); });
 navigator.storage?.persist?.();
 let jourOuv = auj(); // si l'app reste ouverte la nuit, on passe au nouveau jour
 document.addEventListener('visibilitychange', () => { if (!document.hidden && auj() !== jourOuv) { if (V.date === jourOuv) V.date = auj(); if (V.repas === jourOuv) V.repas = auj(); jourOuv = auj(); if (!pile.length) rend(); } });
 // Mises à jour : vérifiées à chaque ouverture, puis appliquées seules dès qu'aucune fenêtre n'est ouverte.
 if ('serviceWorker' in navigator) {
   const avait = !!navigator.serviceWorker.controller; let aJour = false;
-  const applique = async () => { if (!aJour || pile.length) return; aJour = false; await ecrit(); location.reload(); };
+  const applique = async () => { if (!aJour || pile.length || sync.cours || sync.lien) return; aJour = false; await ecrit(); location.reload(); };
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (avait) { aJour = true; applique(); } });
   navigator.serviceWorker.register('sw.js').then((r) => { r.update().catch(() => {}); document.addEventListener('visibilitychange', () => { if (document.hidden) applique(); else r.update().catch(() => {}); }); }).catch(() => {});
 }

@@ -19,13 +19,15 @@ Le dépôt public contient seulement le code. Tes séances, repas et pesées res
 2. Bouton Partager, puis « Sur l'écran d'accueil ».
 3. Lance toujours l'app depuis cette icône : l'app installée et l'onglet Safari n'ont pas les mêmes données.
 
-## 3. Importer depuis COROS
+## 3. Connecter COROS
 
-1. Dans l'app COROS, ouvre l'activité, touche les trois points, « Export Data », puis `.FIT`.
-2. Choisis « Enregistrer dans Fichiers ».
-3. Dans Fonte : « Importer de COROS » et sélectionne le ou les fichiers.
+1. Roue dentée > COROS > « Connecter COROS ».
+2. Connecte-toi sur la page officielle de COROS et accepte.
+3. Tu reviens dans Fonte, qui lit tes données des dernières semaines.
 
-Une activité déjà importée est ignorée. Si une course était prévue ce jour-là, elle est cochée.
+La lecture se fait ensuite à l'ouverture, au plus une fois par heure. Fonte ne modifie jamais ton compte COROS. La connexion n'est pas incluse dans les sauvegardes : après une restauration sur un autre téléphone, reconnecte-toi.
+
+Si une donnée manque : roue dentée > COROS > « Voir les réponses de COROS ».
 
 ## 4. Recevoir des rappels
 
@@ -43,10 +45,11 @@ Réglages > Exporter, puis enregistre le fichier dans iCloud Drive. Supprimer l'
 | `data.js` | Exercices, exemples de séances, aliments de base |
 | `fiches.js` | Noms anglais, fiches et carte des muscles |
 | `figures.js` | Schémas animés |
+| `coros.js` | Connexion et lecture COROS |
 | `import.js` | Lecture des fichiers .fit, .tcx et .gpx |
 | `style.css` | Apparence |
 | `sw.js` | Mode hors ligne |
 
-Après chaque modification, change `VERSION` dans `sw.js` (`fonte-2` devient `fonte-3`), sinon l'iPhone garde l'ancienne version. À l'ouverture suivante, l'app télécharge la mise à jour et se recharge seule.
+Après chaque modification, change `VERSION` dans `sw.js` (`fonte-3` devient `fonte-4`), sinon l'iPhone garde l'ancienne version. À l'ouverture suivante, l'app télécharge la mise à jour et se recharge seule.
 
 Composants tiers : zxing-wasm (MIT), police Archivo (SIL OFL), données produits Open Food Facts (ODbL).
